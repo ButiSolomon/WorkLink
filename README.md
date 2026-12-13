@@ -15,6 +15,9 @@ Owned by **Reminisce Tech**, part of Reminisce Group.
 | Path | What it is |
 | --- | --- |
 | `apps/web` | The Next.js 16 + Tailwind CSS 4 app (installable PWA). |
+| `apps/demo-app` | The no-backend demo (React + Vite, saved on the phone only). Builds to a static site or to one HTML file. |
+| `apps/demo` | The first single-file demo, kept for reference. |
+| `brand/logo` | Logo files: mark, light and dark lockups, favicon and PWA icons. |
 | `supabase/migrations` | Database tables, row-level security and storage rules for Supabase (Postgres). |
 | `supabase/tests` | Automated tests proving the security rules (e.g. employers only see their own applicants). |
 | `docs/` | Setup guide, architecture, security/POPIA notes and brand guide. |
