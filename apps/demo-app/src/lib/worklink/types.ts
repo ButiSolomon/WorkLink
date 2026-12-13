@@ -13,7 +13,8 @@ export type AppStatus =
   | "withdrawn";
 export type Plan = "starter" | "featured" | "pro";
 export type TradeKind = "plumber" | "electrician" | "builder" | "welder" | "painter" | "mechanic";
-export type TradePlan = "none" | "listed" | "featured";
+// Listing is free for tradespeople (Buti, 2026-12-13): many are work seekers too.
+export type TradePlan = "none" | "listed";
 export type ReportReason = "money" | "fake" | "wrong" | "offensive" | "other";
 export type CvTemplate = "classic" | "modern" | "simple";
 export type SortKey = "match" | "closing" | "new" | "pay";
@@ -30,8 +31,7 @@ export type TabId =
   | "reports"
   | "verify"
   | "overview"
-  | "listing"
-  | "subscribe";
+  | "listing";
 
 export type Trade = {
   id: string;

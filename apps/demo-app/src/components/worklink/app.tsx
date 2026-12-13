@@ -12,7 +12,7 @@ import { Logo } from "./bits";
 import { OverviewView, ReportsView, ReviewView, VerifyView } from "./admin";
 import { CompanyView, EmployerDash, PostJob } from "./employer";
 import { AppsView, CvView, JobsView, ProfileView, SavedView } from "./seeker";
-import { ListingView, SubscribeView } from "./trades";
+import { ListingView } from "./trades";
 import { SheetCtx, type SheetApi, type SheetState } from "./sheet-context";
 import { SheetHost } from "./sheets";
 
@@ -37,7 +37,6 @@ const NAV: Record<Role, { id: TabId; label: string; icon: typeof Briefcase }[]> 
   ],
   worker: [
     { id: "listing", label: "My listing", icon: Wrench },
-    { id: "subscribe", label: "Subscribe", icon: ShieldCheck },
   ],
 };
 
@@ -315,7 +314,6 @@ function RoleBody({ role, tab }: { role: Role; tab: TabId }) {
     return <ReviewView />;
   }
   if (role === "worker") {
-    if (tab === "subscribe") return <SubscribeView />;
     return <ListingView />;
   }
   if (tab === "apps") return <AppsView />;

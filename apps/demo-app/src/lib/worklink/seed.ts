@@ -84,8 +84,8 @@ export function seed(): Data {
       : [{ s: "submitted", at: now }, { s: status, at: now }],
   });
   const trades: Trade[] = [
-    { id: "t1", name: "Sipho Mahlangu", trade: "plumber", town: "Standerton", phone: "082 000 0142", about: "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", years: 11, plan: "featured", verified: true },
-    { id: "t2", name: "Thabo Nkosi", trade: "electrician", town: "Sakhile", phone: "071 000 0188", about: "House wiring, DB boards, prepaid meter faults and plug points.", years: 9, plan: "featured", verified: true },
+    { id: "t1", name: "Sipho Mahlangu", trade: "plumber", town: "Standerton", phone: "082 000 0142", about: "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", years: 11, plan: "listed", verified: true },
+    { id: "t2", name: "Thabo Nkosi", trade: "electrician", town: "Sakhile", phone: "071 000 0188", about: "House wiring, DB boards, prepaid meter faults and plug points.", years: 9, plan: "listed", verified: true },
     { id: "t3", name: "Lerato Dube", trade: "electrician", town: "Standerton", phone: "073 000 0160", about: "Lighting, stove points and small repairs. Weekends available.", years: 4, plan: "listed", verified: false },
     { id: "t4", name: "Jabu Mokoena", trade: "welder", town: "Morgenzon", phone: "082 000 0177", about: "Gates, burglar bars and farm repairs. I travel to Standerton.", years: 15, plan: "listed", verified: true },
     { id: "t5", name: "Nomsa Khumalo", trade: "painter", town: "Standerton", phone: "072 000 0133", about: "Interior and exterior painting for houses and small shops.", years: 6, plan: "listed", verified: true },

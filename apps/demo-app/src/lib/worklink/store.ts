@@ -22,7 +22,6 @@ import type {
   ReportReason,
   Role,
   TabId,
-  TradePlan,
 } from "./types";
 
 export type QuickInput = {
@@ -92,7 +91,7 @@ type Actions = {
   dismissReports: (jobId: string) => void;
   verifyEmployer: (id: string) => void;
   updateMyTrade: (patch: Partial<MyTrade>) => void;
-  subscribeTrade: (plan: TradePlan) => void;
+  setListed: (on: boolean) => void;
   markInboxRead: () => void;
   reset: () => void;
 };
@@ -387,8 +386,8 @@ export const useWorklink = create<Store>()(
         }));
       },
       updateMyTrade: (patch) => set((s) => ({ myTrade: { ...s.myTrade, ...patch } })),
-      subscribeTrade: (plan) => {
-        set((s) => ({ myTrade: { ...s.myTrade, plan } }));
+      setListed: (on) => {
+        set((s) => ({ myTrade: { ...s.myTrade, plan: on ? "listed" : "none" } }));
       },
       markInboxRead: () => {
         const s = get();
@@ -438,11 +437,13 @@ export const useWorklink = create<Store>()(
           saved: p.saved ?? [],
           notes: p.notes ?? [],
           apps: p.apps ?? [],
-          trades: p.trades?.length ? p.trades : current.trades,
-          myTrade: p.myTrade?.name ? p.myTrade : current.myTrade,
+          trades: p.trades?.length ? p.trades.map((tr) => ({ ...tr, plan: "listed" as const })) : current.trades,
+          myTrade: p.myTrade?.name
+            ? { ...p.myTrade, plan: p.myTrade.plan === "none" ? "none" : "listed" }
+            : current.myTrade,
           docs: current.docs,
           filters: current.filters,
-          tab: { ...current.tab, ...p.tab },
+          tab: { ...current.tab, ...p.tab, worker: "listing" },
         };
       },
     },

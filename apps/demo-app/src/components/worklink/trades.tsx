@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { TOWNS, TRADE_KINDS } from "@/lib/worklink/constants";
 import { t, type Key } from "@/lib/worklink/i18n";
 import { useWorklink } from "@/lib/worklink/store";
-import type { Lang, Trade, TradeKind, TradePlan } from "@/lib/worklink/types";
+import type { Lang, Trade, TradeKind } from "@/lib/worklink/types";
 import { Card, Chip, fieldClass, Field, WhatsAppIcon } from "./bits";
 
 export function tradeName(lang: Lang, kind: TradeKind) {
@@ -45,10 +45,10 @@ export function HireBoard() {
     if (town) rows = rows.filter((row) => row.town === town);
     if (kind) rows = rows.filter((row) => row.trade === kind);
     rows.sort((a, b) => {
-      const featured = Number(b.plan === "featured") - Number(a.plan === "featured");
-      if (featured) return featured;
       const near = Number(b.town === data.me.town) - Number(a.town === data.me.town);
       if (near) return near;
+      const checked = Number(b.verified) - Number(a.verified);
+      if (checked) return checked;
       return a.name.localeCompare(b.name);
     });
     return rows;
@@ -92,13 +92,12 @@ function TradeCard({ row }: { row: Trade }) {
   const lang = useWorklink((s) => s.prefs.lang);
   const text = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${tradeName(lang, row.trade).toLowerCase()} in ${row.town}.`;
   return (
-    <Card className={row.plan === "featured" ? "border-l-4 border-l-teal" : ""}>
+    <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-display text-lg font-semibold">{row.name}</h3>
           <p className="text-sm text-muted">{row.town} · {t(lang, "yearsN", { n: row.years })}</p>
         </div>
-        {row.plan === "featured" ? <Chip tone="teal">{t(lang, "topList")}</Chip> : null}
       </div>
       <div className="flex flex-wrap gap-2">
         <Chip tone="teal">{tradeName(lang, row.trade)}</Chip>
@@ -126,13 +125,24 @@ function TradeChip({ pressed, onClick, children }: { pressed: boolean; onClick: 
 export function ListingView() {
   const data = useWorklink();
   const updateMyTrade = useWorklink((s) => s.updateMyTrade);
+  const setListed = useWorklink((s) => s.setListed);
   const lang = data.prefs.lang;
   const mine = data.myTrade;
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-5">
       <h1 className="font-display text-3xl font-extrabold">{t(lang, "listingTitle")}</h1>
       <p className="text-muted">{t(lang, "listingHelp")}</p>
-      <p className="text-sm font-semibold">{mine.plan === "none" ? t(lang, "notOnList") : t(lang, "subscribed")}</p>
+      <Card className={mine.plan === "none" ? "" : "border border-teal"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-semibold">{mine.plan === "none" ? t(lang, "notOnList") : t(lang, "onList")}</p>
+          {mine.plan === "none" ? (
+            <Button onClick={() => { setListed(true); toast(t(lang, "subOn")); }}>{t(lang, "goLive")}</Button>
+          ) : (
+            <Button variant="danger" onClick={() => { setListed(false); toast(t(lang, "subOff")); }}>{t(lang, "planStop")}</Button>
+          )}
+        </div>
+        <p className="text-sm text-muted">{t(lang, "freeListing")}</p>
+      </Card>
       <form
         className="grid gap-3 rounded-2xl bg-card p-4 shadow-card"
         onSubmit={(e) => {
@@ -170,53 +180,5 @@ export function ListingView() {
         <Button type="submit">{t(lang, "saveListing")}</Button>
       </form>
     </div>
-  );
-}
-
-export function SubscribeView() {
-  const mine = useWorklink((s) => s.myTrade);
-  const subscribe = useWorklink((s) => s.subscribeTrade);
-  const lang = useWorklink((s) => s.prefs.lang);
-  function pick(plan: TradePlan) {
-    subscribe(plan);
-    toast(t(lang, plan === "none" ? "subOff" : "subOn"));
-  }
-  return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-5">
-      <h1 className="font-display text-3xl font-extrabold">{t(lang, "subTitle")}</h1>
-      <p className="text-muted">{t(lang, "subHelp")}</p>
-      <PlanCard
-        title={t(lang, "planListed")}
-        price={t(lang, "planListedPrice")}
-        help={t(lang, "planListedHelp")}
-        active={mine.plan === "listed"}
-        onPick={() => pick("listed")}
-      />
-      <PlanCard
-        title={t(lang, "planFeatured")}
-        price={t(lang, "planFeaturedPrice")}
-        help={t(lang, "planFeaturedHelp")}
-        active={mine.plan === "featured"}
-        onPick={() => pick("featured")}
-      />
-      {mine.plan !== "none" ? (
-        <div><Button variant="danger" onClick={() => pick("none")}>{t(lang, "planStop")}</Button></div>
-      ) : null}
-    </div>
-  );
-}
-
-function PlanCard({ title, price, help, active, onPick }: { title: string; price: string; help: string; active: boolean; onPick: () => void }) {
-  const lang = useWorklink((s) => s.prefs.lang);
-  return (
-    <Card className={active ? "border border-teal" : ""}>
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-display text-xl font-extrabold">{title}</h2>
-        {active ? <Chip tone="teal">{t(lang, "subscribed")}</Chip> : null}
-      </div>
-      <p className="font-display text-2xl font-extrabold text-teal">{price}</p>
-      <p className="text-sm text-muted">{help}</p>
-      <div><Button onClick={onPick} variant={active ? "ghost" : "primary"}>{active ? t(lang, "subscribed") : t(lang, "subTitle")}</Button></div>
-    </Card>
   );
 }
