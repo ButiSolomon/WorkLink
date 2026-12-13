@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en-ZA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Lekwa WorkLink</title>
+    <meta name="description" content="Free jobs, learnerships and internships in Standerton, Sakhile, Morgenzon and Thuthukani. Lekwa WorkLink never charges job seekers." />
+    <meta name="theme-color" content="#0b1f3a" />
+    <meta name="apple-mobile-web-app-title" content="WorkLink" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      // Set theme and data saver before first paint so the page does not flash.
+      (function () {
+        try {
+          var raw = localStorage.getItem("worklink-demo-v2");
+          var prefs = raw ? JSON.parse(raw).state.prefs || {} : {};
+          var choice = prefs.theme || "system";
+          var dark = choice === "dark" || (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          if (prefs.dataSaver) document.documentElement.classList.add("lite");
+        } catch (e) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
