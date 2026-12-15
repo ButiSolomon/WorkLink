@@ -6,6 +6,7 @@ export const TRADE_KINDS: TradeKind[] = [
   "builder",
   "cleaner",
   "gardener",
+  "childminder",
   "painter",
   "welder",
   "mechanic",

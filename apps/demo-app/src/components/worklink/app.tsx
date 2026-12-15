@@ -1,4 +1,4 @@
-import { Bell, Bookmark, Briefcase, Building2, ChartColumn, ClipboardList, FileText, Flag, GraduationCap, Inbox, LayoutDashboard, Monitor, Moon, Settings2, ShieldCheck, SquarePlus, Sun, UserRound, Wrench } from "lucide-react";
+import { BadgeCheck, Bell, Bookmark, Briefcase, Building2, ChartColumn, ClipboardList, FileText, Flag, GraduationCap, Inbox, LayoutDashboard, Monitor, Moon, Settings2, ShieldCheck, SquarePlus, Sun, UserRound, Wrench } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { useWorklink } from "@/lib/worklink/store";
 import type { Role, TabId, ThemeChoice } from "@/lib/worklink/types";
 import { Logo } from "./bits";
 import { LearnView } from "./learn";
+import { SignupView } from "./signup";
 import { AppsView, CvView, JobsView, ProfileView, SavedView } from "./seeker";
 import { ListingView, RequestsView } from "./trades";
 
@@ -37,7 +38,8 @@ const NAV: Record<Role, { id: TabId; label: string; icon: typeof Briefcase }[]> 
   admin: [
     { id: "review", label: "Review", icon: ShieldCheck },
     { id: "reports", label: "Reports", icon: Flag },
-    { id: "verify", label: "Employers", icon: ShieldCheck },
+    { id: "verify", label: "Employers", icon: Building2 },
+    { id: "badges", label: "Badges", icon: BadgeCheck },
     { id: "overview", label: "Overview", icon: ChartColumn },
   ],
   worker: [
@@ -110,6 +112,10 @@ function WorklinkApp() {
   const openReports =
     new Set(data.reports.filter((r) => r.status === "open").map((r) => r.jobId)).size +
     data.flags.filter((f) => f.status === "open").length;
+  const countPending = (b: { basic: string; id: string; police: string; papers: string }) => Object.values(b).filter((v) => v === "pending").length;
+  const openBadges =
+    data.trades.filter((tr) => !tr.banned).reduce((n, tr) => n + countPending(tr.badges), 0) +
+    (data.myTrade.signedUp ? countPending(data.myTrade.badges) : 0);
 
   useEffect(() => {
     document.documentElement.lang = lang === "zu" ? "zu" : lang === "st" ? "st" : "en-ZA";
@@ -214,7 +220,7 @@ function WorklinkApp() {
                   onClick={() => api.go(item.id)}
                   className={tab === item.id ? "border-b-2 border-teal-hi px-3 py-3 font-semibold text-on-navy" : "border-b-2 border-transparent px-3 py-3 font-semibold text-on-navy/70"}
                 >
-                  {labelFor(item)}{item.id === "reports" && openReports ? ` (${openReports})` : ""}
+                  {labelFor(item)}{item.id === "reports" && openReports ? ` (${openReports})` : ""}{item.id === "badges" && openBadges ? ` (${openBadges})` : ""}
                 </button>
               ))}
             </div>
@@ -300,7 +306,7 @@ function WorklinkApp() {
               return (
                 <button key={item.id} type="button" aria-current={active ? "page" : undefined} onClick={() => api.go(item.id)} className={active ? "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-teal" : "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-muted"}>
                   <Icon className="size-5" aria-hidden="true" />
-                  <span>{labelFor(item)}{item.id === "reports" && openReports ? ` ${openReports}` : ""}</span>
+                  <span>{labelFor(item)}{item.id === "reports" && openReports ? ` ${openReports}` : ""}{item.id === "badges" && openBadges ? ` ${openBadges}` : ""}</span>
                 </button>
               );
             })}
@@ -321,6 +327,7 @@ function RoleBody({ role, tab }: { role: Role; tab: TabId }) {
   if (role === "employer") return <Suspense fallback={<Loading />}><EmployerBody tab={tab} /></Suspense>;
   if (role === "admin") return <Suspense fallback={<Loading />}><AdminBody tab={tab} /></Suspense>;
   if (role === "worker") {
+    if (!useWorklink.getState().myTrade.signedUp) return <SignupView />;
     if (tab === "listing") return <ListingView />;
     return <RequestsView />;
   }

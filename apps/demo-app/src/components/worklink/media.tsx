@@ -17,6 +17,7 @@ const SAMPLE_ART: Record<TradeKind, string> = {
   builder: "🧱",
   cleaner: "🧽",
   gardener: "🌿",
+  childminder: "🧸",
   painter: "🎨",
   welder: "🔥",
   mechanic: "🔧",

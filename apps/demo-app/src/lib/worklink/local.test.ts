@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { demoQuotes, needsFor, sortTrades, stars, waLink } from "./local.ts";
+import { canShow, demoQuotes, needsFor, sortTrades, stars, trustLevel, validSaId, waLink } from "./local.ts";
 import type { Need, Trade } from "./types.ts";
 
 const trade = (id: string, town: string, verified: boolean, ratings: number[], kind: Trade["trade"] = "plumber"): Trade => ({
-  id, name: id, trade: kind, town, phone: "082 000 0000", about: "", years: 1, plan: "listed", verified,
+  id, name: id, trade: kind, town, phone: "082 000 0000", about: "", years: 1, plan: "listed",
+  badges: { basic: "ok", id: verified ? "ok" : "none", police: "none", papers: "none" },
   photos: [], voiceText: "", reviews: ratings.map((s, i) => ({ id: `${id}${i}`, by: "x", stars: s, text: "", at: "" })),
 });
 
@@ -40,4 +41,27 @@ test("tradespeople see open requests for their trade, own area first", () => {
   const list = [need({ id: "a", town: "Morgenzon" }), need({ id: "b" }), need({ id: "c", kind: "cleaner" }), need({ id: "d", status: "done" })];
   assert.deepEqual(needsFor(list, "plumber", "Sakhile", false).map((n) => n.id), ["b", "a"]);
   assert.deepEqual(needsFor(list, "plumber", "Sakhile", true).map((n) => n.id).sort(), ["a", "b", "c"]);
+});
+
+test("home jobs need a police clearance before they show", () => {
+  const cleaner = trade("c", "Sakhile", true, [], "cleaner");
+  assert.equal(canShow(cleaner), false);
+  assert.equal(canShow({ ...cleaner, badges: { ...cleaner.badges, police: "ok" } }), true);
+  assert.equal(canShow(trade("p", "Sakhile", false, [])), true);
+  assert.equal(canShow({ ...trade("p", "Sakhile", true, []), badges: { basic: "pending", id: "none", police: "none", papers: "none" } }), false);
+  assert.equal(canShow({ ...trade("p", "Sakhile", true, []), hidden: true }), false);
+});
+
+test("trust levels go basic, ID checked, police cleared", () => {
+  assert.equal(trustLevel({ basic: "pending", id: "ok", police: "ok", papers: "none" }), 0);
+  assert.equal(trustLevel({ basic: "ok", id: "pending", police: "none", papers: "none" }), 1);
+  assert.equal(trustLevel({ basic: "ok", id: "ok", police: "pending", papers: "none" }), 2);
+  assert.equal(trustLevel({ basic: "ok", id: "ok", police: "ok", papers: "none" }), 3);
+});
+
+test("South African ID numbers are checked", () => {
+  assert.equal(validSaId("8001015009087"), true);
+  assert.equal(validSaId("8001015009088"), false);
+  assert.equal(validSaId("8013015009087"), false);
+  assert.equal(validSaId("12345"), false);
 });

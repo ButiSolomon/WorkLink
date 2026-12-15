@@ -5,12 +5,13 @@ import { TOWNS, TRADE_KINDS } from "@/lib/worklink/constants";
 import { employerBy, closesText, isOpen, matchesAlerts, salaryText, when } from "@/lib/worklink/format";
 import { t, type Key } from "@/lib/worklink/i18n";
 import { waLink } from "@/lib/worklink/local";
-import { useWorklink } from "@/lib/worklink/store";
+import { hiredBy, useWorklink } from "@/lib/worklink/store";
 import type { FlagKind, FlagReason, Job, NeedWhen, TradeKind } from "@/lib/worklink/types";
 import { Chip, fieldClass, Field, WhatsAppIcon } from "./bits";
 import { PhotoGrid, StarPicker, StarRow, VoicePlayer } from "./media";
 import { useSheet } from "./sheet-context";
-import { myTradeRow, tradeName, TrustChip } from "./trades";
+import { BadgeChips, SafetyTips } from "./badges";
+import { myTradeRow, tradeName } from "./trades";
 
 function Head({ title, subtitle }: { title: string; subtitle?: string }) {
   const close = useSheet().close;
@@ -40,10 +41,9 @@ export function TradeSheet({ id }: { id: string }) {
   return (
     <div className="grid gap-4">
       <Head title={row.name} subtitle={`${tradeName(lang, row.trade)} · ${row.town} · ${t(lang, "yearsN", { n: row.years })}`} />
-      <div className="flex flex-wrap items-center gap-2">
-        <TrustChip verified={row.verified} />
-        <StarRow reviews={row.reviews} />
-      </div>
+      {row.hidden ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t(lang, "hiddenReported")}</p> : null}
+      <BadgeChips badges={row.badges} full />
+      <StarRow reviews={row.reviews} />
       <p>{row.about}</p>
       <div className="grid gap-2">
         <h3 className="font-display text-lg font-semibold">{t(lang, "voiceTitle")}</h3>
@@ -63,7 +63,15 @@ export function TradeSheet({ id }: { id: string }) {
         <a className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold" href={`tel:${row.phone.replace(/\s/g, "")}`}>{t(lang, "call")}</a>
         <Button variant="ghost" onClick={() => sheet.openNeed(row.trade)}>{t(lang, "needPost")}</Button>
       </div>
-      <p className="rounded-xl bg-teal-soft px-3 py-2 text-sm">{t(lang, "payDirect")}</p>
+      <a
+        className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-xl border border-wa px-4 text-sm font-semibold text-wa"
+        href={`https://wa.me/?text=${encodeURIComponent(`I'm hiring ${row.name} (${tradeName(lang, row.trade)}, ${row.town}, phone ${row.phone}) through Lekwa WorkLink.`)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <WhatsAppIcon className="size-4" /> {t(lang, "shareFamily")}
+      </a>
+      <SafetyTips />
       <section className="grid gap-3">
         <h3 className="font-display text-lg font-semibold">{t(lang, "reviews")} ({row.reviews.length})</h3>
         {row.reviews.map((r) => (
@@ -74,7 +82,10 @@ export function TradeSheet({ id }: { id: string }) {
         ))}
         {!row.reviews.length ? <p className="text-sm text-muted">{t(lang, "noReviews")}</p> : null}
       </section>
-      {!mine && data.role !== "worker" ? (
+      {!mine && data.role !== "worker" && !hiredBy(data.needs, row.id) ? (
+        <p className="rounded-xl bg-bg px-3 py-2 text-sm text-muted">{t(lang, "reviewHiredOnly", { n: row.name.split(" ")[0] ?? row.name })}</p>
+      ) : null}
+      {!mine && data.role !== "worker" && hiredBy(data.needs, row.id) ? (
         <form
           className="grid gap-3 rounded-2xl bg-bg p-3"
           onSubmit={(e) => {

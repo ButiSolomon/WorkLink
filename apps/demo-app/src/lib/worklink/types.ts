@@ -20,7 +20,8 @@ export type TradeKind =
   | "painter"
   | "mechanic"
   | "cleaner"
-  | "gardener";
+  | "gardener"
+  | "childminder";
 // Listing is free for tradespeople (Buti, 2026-12-13): many are work seekers too.
 export type TradePlan = "none" | "listed";
 export type ReportReason = "money" | "fake" | "wrong" | "offensive" | "other";
@@ -41,13 +42,24 @@ export type TabId =
   | "overview"
   | "learn"
   | "listing"
-  | "requests";
+  | "requests"
+  | "badges";
 
 export type Review = { id: string; by: string; stars: number; text: string; at: string };
 
 // A photo of finished work. Real uploads carry a compressed data URL in `src`.
 // Demo photos have no `src` and are drawn as a light placeholder tile (no download).
 export type Photo = { id: string; caption: string; src?: string };
+
+// How far each badge has got. "pending" means sent in, waiting for an admin to check.
+export type Check = "none" | "pending" | "ok";
+
+// Badge levels, from easiest to strongest:
+// basic: phone code + selfie with ID matched by a person (everyone needs this to go live)
+// id: ID number checked with Home Affairs via a verification company, and 2 references phoned
+// police: SAPS police clearance certificate seen (needed for work inside homes)
+// papers: trade papers seen where the law asks for them (wireman's licence, PIRB, trade certificate)
+export type Badges = { basic: Check; id: Check; police: Check; papers: Check };
 
 export type Trade = {
   id: string;
@@ -58,12 +70,15 @@ export type Trade = {
   about: string;
   years: number;
   plan: Exclude<TradePlan, "none">;
-  verified: boolean;
+  badges: Badges;
   photos: Photo[];
   // Words of a short spoken intro. Demo trades play it with the phone's own voice.
   voiceText: string;
   reviews: Review[];
+  // Hidden from customers straight away when someone reports a scam, until an admin checks.
   hidden?: boolean;
+  // Banned after a confirmed report. Their ID number is blocked from signing up again.
+  banned?: boolean;
 };
 
 export type MyTrade = {
@@ -79,6 +94,17 @@ export type MyTrade = {
   voice: string;
   voiceSecs: number;
   waRequests: boolean;
+  signedUp: boolean;
+  phoneOk: boolean;
+  // Only the last 4 digits are kept on the phone in this demo.
+  idLast4: string;
+  areas: string[];
+  refs: { name: string; phone: string }[];
+  selfie: string;
+  policeDoc: string;
+  papersDoc: string;
+  badges: Badges;
+  consents: { terms: boolean; idCheck: boolean; police: boolean };
 };
 
 export type NeedWhen = "today" | "week" | "flexible";

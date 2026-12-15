@@ -1,15 +1,17 @@
-import { BadgeCheck, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { TOWNS, TRADE_KINDS } from "@/lib/worklink/constants";
 import { when } from "@/lib/worklink/format";
 import { t, type Key } from "@/lib/worklink/i18n";
-import { needsFor, sortTrades, waLink } from "@/lib/worklink/local";
+import { canShow, needsFor, needsPolice, papersFor, sortTrades, waLink } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
 import type { Lang, MyTrade, Need, Trade, TradeKind } from "@/lib/worklink/types";
 import { AreaChips, Card, Chip, fieldClass, Field, Page, WhatsAppIcon } from "./bits";
+import { BADGE_KEYS, BadgeChips, BadgeGuide, badgeLabel, SafetyTips } from "./badges";
 import { PhotoGrid, PhotoUploader, StarRow, VoicePlayer, VoiceRecorder } from "./media";
+import { readProof, UploadButton } from "./signup";
 import { useSheet } from "./sheet-context";
 
 export function tradeName(lang: Lang, kind: TradeKind) {
@@ -27,7 +29,7 @@ export function myTradeRow(mine: MyTrade): Trade {
     about: mine.about,
     years: mine.years,
     plan: "listed",
-    verified: false,
+    badges: mine.badges,
     photos: mine.photos,
     voiceText: "",
     reviews: [],
@@ -45,7 +47,8 @@ export function HireBoard() {
 
   const list = useMemo(() => {
     const mine = data.myTrade.plan === "none" ? null : myTradeRow(data.myTrade);
-    let rows = (mine ? [mine, ...data.trades] : [...data.trades]).filter((row) => !row.hidden);
+    // Only people whose checks allow it: basic badge done, not reported, police cleared for home work.
+    let rows = (mine ? [mine, ...data.trades] : [...data.trades]).filter(canShow);
     const query = q.trim().toLowerCase();
     if (query) {
       rows = rows.filter((row) => `${row.name} ${row.trade} ${tradeName(lang, row.trade)} ${row.about}`.toLowerCase().includes(query));
@@ -75,12 +78,14 @@ export function HireBoard() {
           </TradeChip>
         ))}
       </div>
+      <BadgeGuide />
       <p className="text-sm text-muted">{t(lang, "hireCount", { n: list.length })}</p>
       <div className="grid gap-3">
         {list.length ? list.map((row) => <TradeCard key={row.id} row={row} />) : (
           <Card><p className="py-6 text-center text-muted">{t(lang, "hireEmpty")}</p></Card>
         )}
       </div>
+      <SafetyTips />
       <Card>
         <h2 className="font-display text-xl font-extrabold">{t(lang, "hireCta")}</h2>
         <p className="text-sm text-muted">{t(lang, "hireCtaHelp")} {t(lang, "noCv")}</p>
@@ -90,13 +95,6 @@ export function HireBoard() {
       </Card>
     </>
   );
-}
-
-export function TrustChip({ verified }: { verified: boolean }) {
-  const lang = useWorklink((s) => s.prefs.lang);
-  return verified
-    ? <Chip tone="teal"><BadgeCheck className="size-3.5" aria-hidden="true" /> {t(lang, "verifiedWorker")}</Chip>
-    : <Chip tone="amber">{t(lang, "notVerifiedShort")}</Chip>;
 }
 
 function TradeCard({ row }: { row: Trade }) {
@@ -112,8 +110,8 @@ function TradeCard({ row }: { row: Trade }) {
           <h3 className="font-display text-lg font-semibold">{row.name}</h3>
           <p className="text-sm text-muted">{tradeName(lang, row.trade)} · {row.town} · {t(lang, "yearsN", { n: row.years })}</p>
         </div>
-        <TrustChip verified={row.verified} />
       </div>
+      <BadgeChips badges={row.badges} />
       <StarRow reviews={row.reviews} />
       <p className="text-sm">{row.about}</p>
       <PhotoGrid photos={row.photos} kind={row.trade} max={3} />
@@ -181,7 +179,7 @@ function MyNeedCard({ need }: { need: Need }) {
               <li key={quote.id} className={isPicked ? "grid gap-2 rounded-xl border-2 border-teal p-3" : "grid gap-2 rounded-xl border border-line p-3"}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <b className="font-display text-lg tabular-nums">R{quote.amount}</b>
-                  {trade ? <TrustChip verified={trade.verified} /> : null}
+                  {trade ? <BadgeChips badges={trade.badges} /> : null}
                 </div>
                 <p className="text-sm font-semibold">{quote.name} {trade ? <StarRow reviews={trade.reviews} className="ml-1" /> : null}</p>
                 {quote.note ? <p className="text-sm text-muted">{quote.note}</p> : null}
@@ -229,13 +227,16 @@ export function ListingView() {
   const setListed = useWorklink((s) => s.setListed);
   const lang = data.prefs.lang;
   const mine = data.myTrade;
+  const live = mine.plan !== "none" && canShow(myTradeRow(mine));
   return (
     <Page>
       <h1 className="font-display text-3xl font-extrabold">{t(lang, "listingTitle")}</h1>
       <p className="text-muted">{t(lang, "listingHelp")} {t(lang, "noCv")}</p>
-      <Card className={mine.plan === "none" ? "" : "border border-teal"}>
+      <Card className={live ? "border border-teal" : "border border-amber"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="font-semibold">{mine.plan === "none" ? t(lang, "notOnList") : t(lang, "onList")}</p>
+          <p className="font-semibold">
+            {mine.plan === "none" ? t(lang, "notOnList") : live ? t(lang, "liveNow") : mine.badges.basic !== "ok" ? t(lang, "notLiveYet") : t(lang, "notLivePolice")}
+          </p>
           {mine.plan === "none" ? (
             <Button onClick={() => { setListed(true); toast(t(lang, "subOn")); }}>{t(lang, "goLive")}</Button>
           ) : (
@@ -244,6 +245,7 @@ export function ListingView() {
         </div>
         <p className="text-sm text-muted">{t(lang, "freeListing")}</p>
       </Card>
+      <MyBadges />
       <Card>
         <h2 className="font-display text-xl font-extrabold">{t(lang, "photosTitle")}</h2>
         <PhotoUploader />
@@ -301,15 +303,16 @@ export function RequestsView() {
   const mine = data.myTrade;
   const [all, setAll] = useState(false);
   const [town, setTown] = useState("");
+  const live = mine.plan !== "none" && canShow(myTradeRow(mine));
   let list = needsFor(data.needs, mine.trade, mine.town, all);
   if (town) list = list.filter((n) => n.town === town);
   return (
     <Page>
       <h1 className="font-display text-3xl font-extrabold">{t(lang, "reqTitle")}</h1>
       <p className="text-muted">{t(lang, "reqHelp")}</p>
-      {mine.plan === "none" ? (
+      {!live ? (
         <Card className="border border-amber">
-          <p className="font-semibold">{t(lang, "reqListFirst")}</p>
+          <p className="font-semibold">{t(lang, "reqWaitBadge")}</p>
           <div><Button onClick={() => sheet.go("listing")}>{t(lang, "navListing")}</Button></div>
         </Card>
       ) : null}
@@ -326,7 +329,7 @@ export function RequestsView() {
         {t(lang, "reqAll")}
       </label>
       <div className="grid gap-3">
-        {list.length ? list.map((need) => <RequestCard key={need.id} need={need} canQuote={mine.plan !== "none"} />) : (
+        {list.length ? list.map((need) => <RequestCard key={need.id} need={need} canQuote={live} />) : (
           <Card><p className="py-6 text-center text-muted">{t(lang, "reqEmpty")}</p></Card>
         )}
       </div>
@@ -385,6 +388,85 @@ function RequestCard({ need, canQuote }: { need: Need; canQuote: boolean }) {
           <Button variant="link" className="text-danger" onClick={() => sheet.openFlag("need", need.id, `${tradeName(lang, need.kind)} request by ${need.name}, ${need.town}`)}>{t(lang, "reportWorker")}</Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+// The tradesperson's own badges, with a way to send papers for the ones not done yet.
+function MyBadges() {
+  const mine = useWorklink((s) => s.myTrade);
+  const lang = useWorklink((s) => s.prefs.lang);
+  const sendBadgeDoc = useWorklink((s) => s.sendBadgeDoc);
+  const sendRefs = useWorklink((s) => s.sendRefs);
+  const [refs, setRefs] = useState([{ name: "", phone: "" }, { name: "", phone: "" }]);
+  const [policeOk, setPoliceOk] = useState(false);
+  const home = needsPolice(mine.trade);
+
+  async function upload(key: "police" | "papers", file: File) {
+    const data = await readProof(file, true);
+    if (!data) return toast(t(lang, "typeFail"));
+    toast(t(lang, sendBadgeDoc(key, data, key === "police") === "ok" ? "sentForCheck" : "mediaBig"));
+  }
+
+  return (
+    <Card>
+      <h2 className="font-display text-xl font-extrabold">{t(lang, "myBadges")}</h2>
+      <p className="text-sm text-muted">{t(lang, "myBadgesHelp")}</p>
+      <ul className="grid gap-3">
+        {BADGE_KEYS.map((k) => {
+          const state = mine.badges[k];
+          return (
+            <li key={k} className="grid gap-2 rounded-xl border border-line p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b>{badgeLabel(lang, k)}</b>
+                <Chip tone={state === "ok" ? "teal" : state === "pending" ? "neutral" : "amber"}>
+                  {t(lang, state === "ok" ? "stateOk" : state === "pending" ? "statePending" : "stateNone")}
+                </Chip>
+              </div>
+              <p className="text-sm text-muted">{t(lang, `badgeHelp_${k}` as Key)}</p>
+              {k === "police" && home && state !== "ok" ? <p className="text-sm font-semibold text-amber">{t(lang, "suPoliceNeeded")}</p> : null}
+              {state === "none" && k === "id" ? (
+                <form
+                  className="grid gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const good = refs.filter((r) => r.name.trim() && r.phone.replace(/\D/g, "").length >= 9);
+                    if (good.length < 2) return;
+                    sendRefs(good);
+                    toast(t(lang, "sentForCheck"));
+                  }}
+                >
+                  <p className="text-sm">{t(lang, "suRefs")}</p>
+                  {refs.map((r, i) => (
+                    <div key={i} className="grid grid-cols-2 gap-2">
+                      <input className={fieldClass} placeholder={t(lang, "suRefName")} aria-label={`${t(lang, "suRefName")} ${i + 1}`} value={r.name} onChange={(e) => setRefs(refs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                      <input className={fieldClass} placeholder={t(lang, "suRefPhone")} aria-label={`${t(lang, "suRefPhone")} ${i + 1}`} inputMode="tel" value={r.phone} onChange={(e) => setRefs(refs.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted">{t(lang, "suConsentId")}</p>
+                  <div><Button type="submit" size="sm" className="min-h-11">{t(lang, "sendForCheck")}</Button></div>
+                </form>
+              ) : null}
+              {state === "none" && k === "police" ? (
+                <div className="grid gap-2">
+                  <p className="text-sm text-muted">{t(lang, "suPoliceHelp")}</p>
+                  <label className="flex items-start gap-3 text-sm">
+                    <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-teal" checked={policeOk} onChange={(e) => setPoliceOk(e.target.checked)} />
+                    <span>{t(lang, "suConsentPolice")}</span>
+                  </label>
+                  {policeOk ? <div><UploadButton label={t(lang, "suUpload")} done={false} accept="image/*,application/pdf" onFile={(f) => void upload("police", f)} /></div> : null}
+                </div>
+              ) : null}
+              {state === "none" && k === "papers" ? (
+                <div className="grid gap-2">
+                  <p className="text-sm text-muted">{papersFor(mine.trade)}</p>
+                  <div><UploadButton label={t(lang, "suUpload")} done={false} accept="image/*,application/pdf" onFile={(f) => void upload("papers", f)} /></div>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
 }

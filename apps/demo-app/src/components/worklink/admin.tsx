@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PLANS, REPORT_REASONS, TOWNS, scamHits } from "@/lib/worklink/constants";
 import { employerBy, isOpen, rand, when } from "@/lib/worklink/format";
+import { papersFor } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
+import type { Badges, TradeKind } from "@/lib/worklink/types";
 import { Card, Chip, Page, Stat } from "./bits";
 import { useSheet } from "./sheet-context";
 
@@ -56,7 +58,7 @@ const FLAG_LABEL = {
   other: "Something else",
 } as const;
 
-const FLAG_ACTION = { trade: "Hide this tradesperson", need: "Remove this request", general: "Mark as handled" } as const;
+const FLAG_ACTION = { trade: "Confirmed: ban and block their ID", need: "Remove this request", general: "Mark as handled" } as const;
 const FLAG_KIND = { trade: "Tradesperson", need: "Request", general: "Phone call, message or other" } as const;
 
 function FlagReports() {
@@ -74,14 +76,18 @@ function FlagReports() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="font-display text-lg font-semibold">{f.label}</h3>
-                <p className="text-sm text-muted">{FLAG_KIND[f.kind]} · {when(f.at)}</p>
+                <p className="text-sm text-muted">{FLAG_KIND[f.kind]} · {when(f.at)}{f.kind === "trade" ? " · hidden from customers until you decide" : ""}</p>
               </div>
               <Chip tone={f.reason === "deposit" ? "danger" : "amber"}>{f.reason === "deposit" ? "Money" : "Check"}</Chip>
             </div>
             <p className="text-sm"><strong>{FLAG_LABEL[f.reason]}</strong>{f.details ? <span className="block">"{f.details}"</span> : null}</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="danger" size="sm" onClick={() => { actOnFlag(f.id); toast("Done"); }}>{FLAG_ACTION[f.kind]}</Button>
-              {f.kind !== "general" ? <Button variant="plain" size="sm" onClick={() => { dismissFlag(f.id); toast("Report dismissed"); }}>Dismiss</Button> : null}
+              {f.kind !== "general" ? (
+                <Button variant="plain" size="sm" onClick={() => { dismissFlag(f.id); toast(f.kind === "trade" ? "Report dismissed. Profile shows again." : "Report dismissed"); }}>
+                  {f.kind === "trade" ? "Report was wrong: show again" : "Dismiss"}
+                </Button>
+              ) : null}
             </div>
           </Card>
         )) : <Card><p className="py-6 text-center text-muted">No open reports.</p></Card>}
@@ -139,8 +145,6 @@ export function ReportsView() {
 export function VerifyView() {
   const employers = useWorklink((s) => s.employers);
   const verifyEmployer = useWorklink((s) => s.verifyEmployer);
-  const trades = useWorklink((s) => s.trades);
-  const verifyTrade = useWorklink((s) => s.verifyTrade);
   return (
     <Page>
       <h1 className="font-display text-3xl font-extrabold">Employers</h1>
@@ -159,24 +163,6 @@ export function VerifyView() {
                 <p className="text-sm text-muted">Check CIPC registration and phone the contact person before verifying.</p>
                 <div><Button size="sm" onClick={() => { verifyEmployer(employer.id); toast(`${employer.name} verified`); }}>Mark as verified</Button></div>
               </>
-            )}
-          </Card>
-        ))}
-      </div>
-      <h2 className="font-display text-2xl font-extrabold">Tradespeople</h2>
-      <p className="text-muted">"ID checked" means you saw their ID in person or on a video call and phoned one past customer. Listing stays free.</p>
-      <div className="grid gap-3">
-        {trades.filter((tr) => !tr.hidden).map((tr) => (
-          <Card key={tr.id}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-display text-lg font-semibold">{tr.name}</h3>
-                <p className="text-sm text-muted">{tr.trade} · {tr.town} · {tr.reviews.length} review{tr.reviews.length === 1 ? "" : "s"}</p>
-              </div>
-              <Chip tone={tr.verified ? "teal" : "amber"}>{tr.verified ? "ID checked" : "Not checked"}</Chip>
-            </div>
-            {tr.verified ? null : (
-              <div><Button size="sm" onClick={() => { verifyTrade(tr.id); toast(`${tr.name}: ID checked`); }}>Mark ID as checked</Button></div>
             )}
           </Card>
         ))}
@@ -255,6 +241,92 @@ export function OverviewView() {
           <p key={n.id} className="text-sm"><span className="text-muted">{when(n.at)}</span> · {n.text}</p>
         ))}
       </Card>
+    </Page>
+  );
+}
+
+const BADGE_TITLE = {
+  basic: "Basic: phone and selfie with ID",
+  id: "ID checked: Home Affairs and 2 references",
+  police: "Police cleared: SAPS certificate",
+  papers: "Qualified: trade papers",
+} as const;
+
+const BADGE_STEPS = {
+  basic: "Check the face in the selfie matches the ID photo, and the ID is not blocked. At launch you can do this on a WhatsApp video call.",
+  id: "Run the ID number through the verification company (only with their consent), then phone both references.",
+  police: "Check the certificate is real, recent (under 6 months) and in their name. This is special personal information under POPIA: never share it.",
+  papers: "Check the papers are in their name and still valid.",
+} as const;
+
+type Row = { id: string; name: string; trade: TradeKind; town: string; badges: Badges; refs?: { name: string; phone: string }[]; selfie?: string; idLast4?: string; police?: string; papers?: string };
+
+function Proof({ src, label }: { src?: string; label: string }) {
+  if (!src) return <p className="text-xs text-muted">Demo: no {label} stored for this sample person.</p>;
+  if (src.startsWith("data:application/pdf")) return <p className="text-sm font-semibold">PDF {label} received</p>;
+  return <img src={src} alt={label} className="max-h-48 w-auto rounded-xl border border-line object-contain" />;
+}
+
+// Admin screen to check and approve tradespeople's badges.
+export function BadgesView() {
+  const data = useWorklink();
+  const setBadge = useWorklink((s) => s.setBadge);
+  const mt = data.myTrade;
+  const rows: Row[] = [
+    ...(mt.signedUp ? [{ id: "me", name: mt.name, trade: mt.trade, town: mt.town, badges: mt.badges, refs: mt.refs, selfie: mt.selfie, idLast4: mt.idLast4, police: mt.policeDoc, papers: mt.papersDoc }] : []),
+    ...data.trades.filter((tr) => !tr.banned).map((tr) => ({ id: tr.id, name: tr.name, trade: tr.trade, town: tr.town, badges: tr.badges })),
+  ];
+  const keys = ["basic", "id", "police", "papers"] as const;
+  const pending = rows.flatMap((r) => keys.filter((k) => r.badges[k] === "pending").map((k) => ({ r, k })));
+  return (
+    <Page>
+      <h1 className="font-display text-3xl font-extrabold">Badges to check</h1>
+      <p className="text-muted">Tradespeople go live once Basic is approved. Cleaners, gardeners and childminders also need Police cleared. Badges are free.</p>
+      <div className="grid gap-3">
+        {pending.length ? pending.map(({ r, k }) => (
+          <Card key={`${r.id}-${k}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold">{r.name}</h3>
+                <p className="text-sm text-muted">{r.trade} · {r.town}</p>
+              </div>
+              <Chip tone={k === "police" ? "navy" : "teal"}>{BADGE_TITLE[k].split(":")[0]}</Chip>
+            </div>
+            <p className="text-sm font-semibold">{BADGE_TITLE[k]}</p>
+            <p className="text-sm text-muted">{BADGE_STEPS[k]}</p>
+            {k === "basic" ? (
+              <>
+                <p className="text-sm">Phone confirmed by code{r.idLast4 ? ` · ID number ending ${r.idLast4}` : ""}</p>
+                <Proof src={r.selfie} label="selfie with ID" />
+              </>
+            ) : null}
+            {k === "id" && r.refs?.length ? (
+              <ul className="text-sm">{r.refs.map((x) => <li key={x.phone}>{x.name} · {x.phone}</li>)}</ul>
+            ) : null}
+            {k === "police" ? <Proof src={r.police} label="police clearance" /> : null}
+            {k === "papers" ? <><p className="text-sm">Expect: {papersFor(r.trade)}</p><Proof src={r.papers} label="trade papers" /></> : null}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => { setBadge(r.id, k, "ok"); toast(`${r.name}: ${BADGE_TITLE[k].split(":")[0]} approved`); }}>Approve</Button>
+              <Button variant="danger" size="sm" onClick={() => { setBadge(r.id, k, "none"); toast("Sent back. They were told to try again."); }}>Not clear, ask again</Button>
+            </div>
+          </Card>
+        )) : <Card><p className="py-6 text-center text-muted">All caught up. No badges waiting.</p></Card>}
+      </div>
+      <h2 className="font-display text-2xl font-extrabold">Everyone on the list</h2>
+      <div className="grid gap-2">
+        {rows.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-3 text-sm shadow-card">
+            <span><b>{r.name}</b> <span className="text-muted">· {r.trade} · {r.town}</span></span>
+            <span className="flex flex-wrap gap-1">
+              {keys.map((k) => (
+                <Chip key={k} tone={r.badges[k] === "ok" ? "teal" : r.badges[k] === "pending" ? "amber" : "neutral"}>
+                  {r.badges[k] === "ok" ? "✓" : r.badges[k] === "pending" ? "…" : "–"} {BADGE_TITLE[k].split(":")[0]}
+                </Chip>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
     </Page>
   );
 }

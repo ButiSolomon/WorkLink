@@ -14,6 +14,7 @@ import type {
   Education,
   Experience,
   Filters,
+  Check,
   FlagKind,
   FlagReason,
   Need,
@@ -66,6 +67,24 @@ export type NeedInput = {
   when: NeedWhen;
   details: string;
 };
+
+export type SignupInput = {
+  name: string;
+  phone: string;
+  idNumber: string;
+  selfie: string;
+  trade: TradeKind;
+  town: string;
+  areas: string[];
+  years: number;
+  about: string;
+  refs: { name: string; phone: string }[];
+  policeDoc: string;
+  papersDoc: string;
+  consents: { terms: boolean; idCheck: boolean; police: boolean };
+};
+
+export type BadgeKey = "basic" | "id" | "police" | "papers";
 
 // Photos and a voice note live in the phone's own storage in this demo, so cap them.
 export const MEDIA_LIMIT = 1_500_000;
@@ -128,12 +147,23 @@ type Actions = {
   flag: (kind: FlagKind, refId: string, label: string, reason: FlagReason, details: string) => void;
   dismissFlag: (id: string) => void;
   actOnFlag: (id: string) => void;
-  verifyTrade: (id: string) => void;
+  confirmPhone: () => void;
+  signupTrade: (input: SignupInput) => void;
+  sendBadgeDoc: (key: "police" | "papers", data: string, consent: boolean) => "ok" | "big";
+  sendRefs: (refs: { name: string; phone: string }[]) => void;
+  setBadge: (tradeId: string, key: BadgeKey, check: Check) => void;
 };
 
-function mediaSize(photos: Photo[], voice: string) {
-  return photos.reduce((sum, p) => sum + (p.src?.length ?? 0), 0) + voice.length;
+function mediaSize(photos: Photo[], voice: string, ...docs: string[]) {
+  return photos.reduce((sum, p) => sum + (p.src?.length ?? 0), 0) + voice.length + docs.reduce((sum, d) => sum + d.length, 0);
 }
+
+const BADGE_NAME: Record<BadgeKey, string> = {
+  basic: "Basic (phone and selfie with ID)",
+  id: "ID checked",
+  police: "Police cleared",
+  papers: "Qualified (trade papers)",
+};
 
 export type Store = Data & Actions;
 
@@ -155,6 +185,11 @@ const safeStorage: StateStorage = {
     else localStorage.removeItem(name);
   },
 };
+
+// Only customers who chose this tradesperson in one of their requests may review them.
+export function hiredBy(needs: Need[], tradeId: string) {
+  return needs.some((n) => n.mine && n.picked && n.quotes.some((q) => q.id === n.picked && q.tradeId === tradeId));
+}
 
 function note(to: string, text: string) {
   return { id: uid("n"), to, text, at: new Date().toISOString(), read: false };
@@ -499,6 +534,7 @@ export const useWorklink = create<Store>()(
         set((s) => ({ needs: s.needs.map((n) => (n.id === needId ? { ...n, status: "done" } : n)) })),
       addReview: (tradeId, stars, text) => {
         const s = get();
+        if (!hiredBy(s.needs, tradeId)) return;
         // One review per person per tradesperson: a new one replaces your old one.
         const review = { id: `rv-me-${tradeId}`, by: `${s.me.name.split(" ")[0]}, ${s.me.town}`, stars, text: text.trim(), at: new Date().toISOString() };
         set({
@@ -511,7 +547,7 @@ export const useWorklink = create<Store>()(
         const s = get();
         if (s.myTrade.photos.length >= MAX_PHOTOS) return "full";
         const next = [...s.myTrade.photos, { id: uid("ph"), ...photo }];
-        if (mediaSize(next, s.myTrade.voice) > MEDIA_LIMIT) return "big";
+        if (mediaSize(next, s.myTrade.voice, s.myTrade.selfie, s.myTrade.policeDoc, s.myTrade.papersDoc) > MEDIA_LIMIT) return "big";
         set({ myTrade: { ...s.myTrade, photos: next } });
         return "ok";
       },
@@ -519,7 +555,7 @@ export const useWorklink = create<Store>()(
         set((s) => ({ myTrade: { ...s.myTrade, photos: s.myTrade.photos.filter((p) => p.id !== id) } })),
       setVoice: (voice, secs) => {
         const s = get();
-        if (mediaSize(s.myTrade.photos, voice) > MEDIA_LIMIT) return "big";
+        if (mediaSize(s.myTrade.photos, voice, s.myTrade.selfie, s.myTrade.policeDoc, s.myTrade.papersDoc) > MEDIA_LIMIT) return "big";
         set({ myTrade: { ...s.myTrade, voice, voiceSecs: secs } });
         return "ok";
       },
@@ -533,21 +569,106 @@ export const useWorklink = create<Store>()(
         const s = get();
         set({
           flags: [{ id: uid("f"), kind, refId, label, reason, details: details.trim(), at: new Date().toISOString(), status: "open" }, ...s.flags],
-          notes: [note("admin", `Scam report: ${label}`), ...s.notes],
+          // A reported tradesperson is hidden from customers straight away, until an admin checks.
+          trades: kind === "trade" ? s.trades.map((tr) => (tr.id === refId ? { ...tr, hidden: true } : tr)) : s.trades,
+          notes: [note("admin", `Scam report: ${label}${kind === "trade" ? " (hidden until checked)" : ""}`), ...s.notes],
         });
       },
-      dismissFlag: (id) => set((s) => ({ flags: s.flags.map((f) => (f.id === id ? { ...f, status: "dismissed" } : f)) })),
+      dismissFlag: (id) => {
+        const s = get();
+        const f = s.flags.find((x) => x.id === id);
+        if (!f) return;
+        const flags = s.flags.map((x) => (x.id === id ? { ...x, status: "dismissed" as const } : x));
+        // Show the tradesperson again once no other report about them is open.
+        const stillOpen = flags.some((x) => x.kind === "trade" && x.refId === f.refId && x.status === "open");
+        set({
+          flags,
+          trades: f.kind === "trade" && !stillOpen ? s.trades.map((tr) => (tr.id === f.refId ? { ...tr, hidden: false } : tr)) : s.trades,
+        });
+      },
       actOnFlag: (id) => {
         const s = get();
         const f = s.flags.find((x) => x.id === id);
         if (!f) return;
         set({
           flags: s.flags.map((x) => (x.kind === f.kind && x.refId === f.refId && x.status === "open" ? { ...x, status: "actioned" } : x)),
-          trades: f.kind === "trade" ? s.trades.map((tr) => (tr.id === f.refId ? { ...tr, hidden: true } : tr)) : s.trades,
+          trades: f.kind === "trade" ? s.trades.map((tr) => (tr.id === f.refId ? { ...tr, hidden: true, banned: true } : tr)) : s.trades,
           needs: f.kind === "need" ? s.needs.map((n) => (n.id === f.refId ? { ...n, status: "removed" } : n)) : s.needs,
         });
       },
-      verifyTrade: (id) => set((s) => ({ trades: s.trades.map((tr) => (tr.id === id ? { ...tr, verified: true } : tr)) })),
+      confirmPhone: () => set((s) => ({ myTrade: { ...s.myTrade, phoneOk: true } })),
+      signupTrade: (input) => {
+        const s = get();
+        const id = input.idNumber.replace(/\s/g, "");
+        const pend = (on: boolean): Check => (on ? "pending" : "none");
+        set({
+          myTrade: {
+            ...s.myTrade,
+            name: input.name.trim(),
+            phone: input.phone.trim(),
+            idLast4: id.slice(-4),
+            selfie: input.selfie,
+            trade: input.trade,
+            town: input.town,
+            areas: input.areas,
+            years: input.years,
+            about: input.about.trim(),
+            refs: input.refs,
+            policeDoc: input.policeDoc,
+            papersDoc: input.papersDoc,
+            consents: input.consents,
+            signedUp: true,
+            phoneOk: true,
+            plan: "listed",
+            badges: {
+              basic: "pending",
+              id: pend(input.consents.idCheck && input.refs.length >= 2),
+              police: pend(Boolean(input.policeDoc) && input.consents.police),
+              papers: pend(Boolean(input.papersDoc)),
+            },
+          },
+          notes: [
+            note("admin", `New tradesperson to check: ${input.name.trim()} (${input.trade}, ${input.town})`),
+            note("me", "Thanks for signing up. We will check your selfie with ID, usually within a day. Then you go live on the list."),
+            ...s.notes,
+          ],
+        });
+      },
+      sendBadgeDoc: (key, data, consent) => {
+        const s = get();
+        const mt = s.myTrade;
+        const docs = { policeDoc: mt.policeDoc, papersDoc: mt.papersDoc, [key === "police" ? "policeDoc" : "papersDoc"]: data };
+        if (mediaSize(mt.photos, mt.voice, mt.selfie, docs.policeDoc, docs.papersDoc) > MEDIA_LIMIT) return "big";
+        set({
+          myTrade: {
+            ...mt,
+            ...docs,
+            consents: key === "police" ? { ...mt.consents, police: consent } : mt.consents,
+            badges: { ...mt.badges, [key]: "pending" },
+          },
+          notes: [note("admin", `${mt.name} sent papers for: ${BADGE_NAME[key]}`), ...s.notes],
+        });
+        return "ok";
+      },
+      sendRefs: (refs) => {
+        const s = get();
+        set({
+          myTrade: { ...s.myTrade, refs, consents: { ...s.myTrade.consents, idCheck: true }, badges: { ...s.myTrade.badges, id: "pending" } },
+          notes: [note("admin", `${s.myTrade.name} asked for the ID checked badge`), ...s.notes],
+        });
+      },
+      setBadge: (tradeId, key, check) => {
+        const s = get();
+        const msg = check === "ok" ? `Badge approved: ${BADGE_NAME[key]}.` : `Badge not approved yet: ${BADGE_NAME[key]}. Check your papers and send them again.`;
+        if (tradeId === "me") {
+          set({
+            myTrade: { ...s.myTrade, badges: { ...s.myTrade.badges, [key]: check } },
+            notes: [note("me", msg), ...s.notes],
+          });
+          return;
+        }
+        set({ trades: s.trades.map((tr) => (tr.id === tradeId ? { ...tr, badges: { ...tr.badges, [key]: check } } : tr)) });
+      },
     }),
     {
       name: "worklink-demo-v2",
@@ -587,7 +708,7 @@ export const useWorklink = create<Store>()(
           notes: p.notes ?? [],
           apps: p.apps ?? [],
           // Saves from before photos and reviews existed get the new demo tradespeople.
-          trades: p.trades?.length && p.trades.every((tr) => Array.isArray(tr.reviews))
+          trades: p.trades?.length && p.trades.every((tr) => Array.isArray(tr.reviews) && tr.badges)
             ? p.trades.map((tr) => ({ ...tr, plan: "listed" as const }))
             : current.trades,
           myTrade: p.myTrade?.name

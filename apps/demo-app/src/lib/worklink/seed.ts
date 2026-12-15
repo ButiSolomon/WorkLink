@@ -1,4 +1,4 @@
-import type { Application, Course, Data, Employer, Job, JobStatus, JobType, Need, Photo, Review, Trade, TradeKind } from "./types";
+import type { Application, Badges, Check, Course, Data, Employer, Job, JobStatus, JobType, Need, Photo, Review, Trade, TradeKind } from "./types";
 import { day, uid } from "./format";
 
 function J(
@@ -86,52 +86,60 @@ export function seed(): Data {
       ? [{ s: "submitted", at: now }]
       : [{ s: "submitted", at: now }, { s: status, at: now }],
   });
+  // Badge shorthand, in order basic, id, police, papers: o = checked, p = pending, - = not sent.
+  const B = (code: string): Badges => {
+    const c = (ch: string | undefined): Check => (ch === "o" ? "ok" : ch === "p" ? "pending" : "none");
+    return { basic: c(code[0]), id: c(code[1]), police: c(code[2]), papers: c(code[3]) };
+  };
   const rv = (id: string, by: string, stars: number, text: string, ago: number): Review => ({
     id, by, stars, text, at: new Date(Date.now() - ago * 86_400_000).toISOString(),
   });
   const ph = (id: string, ...captions: string[]): Photo[] => captions.map((caption, i) => ({ id: `${id}p${i}`, caption }));
   const tr = (
     id: string, name: string, trade: TradeKind, town: string, phone: string, about: string, years: number,
-    verified: boolean, photos: string[], voiceText: string, reviews: Review[],
-  ): Trade => ({ id, name, trade, town, phone, about, years, plan: "listed", verified, photos: ph(id, ...photos), voiceText, reviews });
+    checks: string, photos: string[], voiceText: string, reviews: Review[],
+  ): Trade => ({ id, name, trade, town, phone, about, years, plan: "listed", badges: B(checks), photos: ph(id, ...photos), voiceText, reviews });
   const trades: Trade[] = [
-    tr("t1", "Sipho Mahlangu", "plumber", "Standerton", "082 000 0142", "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", 11, true,
+    tr("t1", "Sipho Mahlangu", "plumber", "Standerton", "082 000 0142", "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", 11, "oooo",
       ["New geyser fitted, Meyerville", "Kitchen sink and taps", "Burst pipe fixed"],
       "Sawubona, I am Sipho. I have been a plumber in Standerton for eleven years. I fix leaks, blocked drains and geysers, and I can come the same day.",
       [rv("t1r1", "Zanele, Standerton", 5, "Came the same day and fixed our geyser. Fair price.", 6), rv("t1r2", "Mr Botha, Standerton", 5, "Clean work, explained everything.", 20), rv("t1r3", "Lindiwe, Sakhile", 4, "Good job, came an hour late.", 41)]),
-    tr("t2", "Thabo Nkosi", "electrician", "Sakhile", "071 000 0188", "House wiring, DB boards, prepaid meter faults and plug points.", 9, true,
+    tr("t2", "Thabo Nkosi", "electrician", "Sakhile", "071 000 0188", "House wiring, DB boards, prepaid meter faults and plug points.", 9, "oo-o",
       ["DB board replaced", "Outside lights", "New plug points"],
       "Hello, my name is Thabo. I am a qualified electrician in Sakhile with nine years of experience. I do house wiring, DB boards and prepaid meter faults. I give you a certificate of compliance when needed.",
       [rv("t2r1", "Mpho, Sakhile", 5, "Sorted our prepaid meter problem quickly.", 3), rv("t2r2", "Nandi, Standerton", 4, "Good work. Bring your own bulbs.", 30)]),
-    tr("t3", "Lerato Dube", "electrician", "Standerton", "073 000 0160", "Lighting, stove points and small repairs. Weekends available.", 4, false,
+    tr("t3", "Lerato Dube", "electrician", "Standerton", "073 000 0160", "Lighting, stove points and small repairs. Weekends available.", 4, "o--p",
       ["Stove point installed"], "Hi, I am Lerato. I do lighting, stove points and small electrical repairs, and I am available on weekends.", []),
-    tr("t4", "Jabu Mokoena", "welder", "Morgenzon", "082 000 0177", "Gates, burglar bars and farm repairs. I travel to Standerton.", 15, true,
+    tr("t4", "Jabu Mokoena", "welder", "Morgenzon", "082 000 0177", "Gates, burglar bars and farm repairs. I travel to Standerton.", 15, "oo--",
       ["Sliding gate", "Burglar bars", "Trailer repair"],
       "Good day, I am Jabu from Morgenzon. I have welded gates, burglar bars and farm equipment for fifteen years. I travel to Standerton and the farms.",
       [rv("t4r1", "Van der Merwe farm", 5, "Fixed our trailer and cattle gate in one day.", 12)]),
-    tr("t5", "Nomsa Khumalo", "painter", "Standerton", "072 000 0133", "Interior and exterior painting for houses and small shops.", 6, true,
+    tr("t5", "Nomsa Khumalo", "painter", "Standerton", "072 000 0133", "Interior and exterior painting for houses and small shops.", 6, "oo--",
       ["Spaza shop front", "Bedroom repaint"],
       "Hello, I am Nomsa. I paint houses and small shops, inside and outside. I help you choose colours and I leave the place clean.",
       [rv("t5r1", "Sibusiso, Sakhile", 5, "Our shop looks new. Customers noticed.", 9), rv("t5r2", "Anna, Standerton", 4, "Neat work, took one extra day.", 25)]),
-    tr("t6", "Musa Zwane", "builder", "Sakhile", "071 000 0191", "Plastering, small rooms and crack repairs. I bring a helper.", 8, true,
+    tr("t6", "Musa Zwane", "builder", "Sakhile", "071 000 0191", "Plastering, small rooms and crack repairs. I bring a helper.", 8, "oo--",
       ["Back room built", "Wall plastered", "Crack repairs"],
       "Sawubona, I am Musa, a builder in Sakhile. I build small rooms, plaster walls and fix cracks. I bring my own helper and tools.",
       [rv("t6r1", "Thoko, Sakhile", 4, "Good builder. Agree on the price for materials first.", 15)]),
-    tr("t7", "Bongani Dlamini", "mechanic", "Thuthukani", "073 000 0120", "Bakkie and car servicing, brakes and batteries.", 7, false,
+    tr("t7", "Bongani Dlamini", "mechanic", "Thuthukani", "073 000 0120", "Bakkie and car servicing, brakes and batteries.", 7, "o---",
       ["Bakkie service"], "Hi, I am Bongani. I service bakkies and cars, and fix brakes and batteries in Thuthukani.", []),
-    tr("t8", "Piet van Zyl", "plumber", "Lekwa farms", "082 000 0104", "Farm plumbing, borehole pumps and water tanks.", 20, true,
+    tr("t8", "Piet van Zyl", "plumber", "Lekwa farms", "082 000 0104", "Farm plumbing, borehole pumps and water tanks.", 20, "oo-o",
       ["Borehole pump", "JoJo tank stand"],
       "Goeie dag, I am Piet. I have done farm plumbing around Standerton for twenty years: borehole pumps, tanks and pipes.",
       [rv("t8r1", "Dairy farm, Lekwa", 5, "Knows borehole pumps very well.", 18)]),
-    tr("t9", "Zodwa Shabangu", "cleaner", "Standerton", "072 000 0155", "House and office cleaning, ironing and move-out cleans. Own cleaning products.", 5, true,
+    tr("t9", "Zodwa Shabangu", "cleaner", "Standerton", "072 000 0155", "House and office cleaning, ironing and move-out cleans. Own cleaning products.", 5, "ooo-",
       ["Move-out clean", "Office cleaning"],
       "Hello, my name is Zodwa. I clean houses and offices in Standerton. I do ironing and move-out cleaning and I bring my own products.",
       [rv("t9r1", "Karen, Standerton", 5, "Honest and very thorough. Now comes every Friday.", 4), rv("t9r2", "Small office, Standerton", 5, "Reliable every week.", 35)]),
-    tr("t10", "Lucky Mthembu", "gardener", "Sakhile", "071 000 0166", "Grass cutting, garden clean-ups and refuse removal. Own brush cutter.", 3, false,
+    tr("t10", "Lucky Mthembu", "gardener", "Sakhile", "071 000 0166", "Grass cutting, garden clean-ups and refuse removal. Own brush cutter.", 3, "o-p-",
       ["Yard clean-up"], "Hi, I am Lucky from Sakhile. I cut grass, clean yards and remove garden refuse. I have my own brush cutter.",
       [rv("t10r1", "Gogo Ndlovu, Sakhile", 4, "Hard worker, friendly.", 7)]),
-    tr("t11", "Precious Nhlapo", "cleaner", "Sakhile", "073 000 0147", "Deep cleaning, windows and carpets. Weekends too.", 2, false,
+    tr("t11", "Precious Nhlapo", "cleaner", "Sakhile", "073 000 0147", "Deep cleaning, windows and carpets. Weekends too.", 2, "opo-",
       [], "Hello, I am Precious. I do deep cleaning, windows and carpets in Sakhile, also on weekends.", []),
+    tr("t12", "Thoko Sibiya", "childminder", "Sakhile", "072 000 0171", "Looks after babies and small children in your home, day or evening. First aid trained.", 12, "oooo",
+      ["Play corner"], "Sawubona, I am Thoko. I have looked after children in Sakhile for twelve years. I have first aid training and a police clearance.",
+      [rv("t12r1", "Busi, Sakhile", 5, "Our kids love her. Always on time.", 10)]),
   ];
   const needs: Need[] = [
     {
@@ -227,6 +235,16 @@ export function seed(): Data {
       voice: "",
       voiceSecs: 0,
       waRequests: true,
+      signedUp: false,
+      phoneOk: false,
+      idLast4: "",
+      areas: ["Standerton", "Sakhile"],
+      refs: [],
+      selfie: "",
+      policeDoc: "",
+      papersDoc: "",
+      badges: { basic: "none", id: "none", police: "none", papers: "none" },
+      consents: { terms: false, idCheck: false, police: false },
     },
     needs,
     courses,

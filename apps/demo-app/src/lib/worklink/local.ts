@@ -1,4 +1,52 @@
-import type { Need, Quote, Review, Trade, TradeKind } from "./types.ts";
+import type { Badges, Need, Quote, Review, Trade, TradeKind } from "./types.ts";
+
+// Work done inside people's homes or with children: a police clearance is required before listing.
+export const HOME_KINDS: TradeKind[] = ["cleaner", "gardener", "childminder"];
+
+export function needsPolice(kind: TradeKind) {
+  return HOME_KINDS.includes(kind);
+}
+
+// Trade papers to ask for. Electricians and plumbers have legal papers; others a trade certificate.
+export function papersFor(kind: TradeKind): string {
+  if (kind === "electrician") return "Wireman's licence (to issue a Certificate of Compliance)";
+  if (kind === "plumber") return "PIRB plumber registration card";
+  if (kind === "childminder") return "First aid or ECD certificate";
+  return "Trade certificate or trade test";
+}
+
+// 0 = nothing checked, 1 = basic, 2 = ID checked, 3 = police cleared too.
+export function trustLevel(b: Badges) {
+  if (b.basic !== "ok") return 0;
+  if (b.id !== "ok") return 1;
+  return b.police === "ok" ? 3 : 2;
+}
+
+// Can customers see this person on the list (and get quotes from them)?
+export function canShow(tr: Pick<Trade, "badges" | "trade" | "hidden" | "banned">) {
+  if (tr.hidden || tr.banned) return false;
+  if (tr.badges.basic !== "ok") return false;
+  return !needsPolice(tr.trade) || tr.badges.police === "ok";
+}
+
+// South African ID number: 13 digits, valid birth date, Luhn check digit.
+export function validSaId(raw: string) {
+  const id = raw.replace(/\s/g, "");
+  if (!/^\d{13}$/.test(id)) return false;
+  const mm = Number(id.slice(2, 4));
+  const dd = Number(id.slice(4, 6));
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+  let sum = 0;
+  for (let i = 0; i < 13; i++) {
+    let d = Number(id[12 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
 
 // Plain helpers for the trades, requests and learn features. No React here, so they can be unit tested.
 
@@ -14,12 +62,12 @@ export function stars(reviews: Review[]) {
   return { avg: Math.round((total / reviews.length) * 10) / 10, n: reviews.length };
 }
 
-// Near first, then ID-checked, then best rated, then by name.
-export function sortTrades<T extends Pick<Trade, "town" | "verified" | "reviews" | "name">>(rows: T[], myTown: string) {
+// Near first, then most checked, then best rated, then by name.
+export function sortTrades<T extends Pick<Trade, "town" | "badges" | "reviews" | "name">>(rows: T[], myTown: string) {
   return [...rows].sort((a, b) => {
     const near = Number(b.town === myTown) - Number(a.town === myTown);
     if (near) return near;
-    const checked = Number(b.verified) - Number(a.verified);
+    const checked = trustLevel(b.badges) - trustLevel(a.badges);
     if (checked) return checked;
     const rated = stars(b.reviews).avg - stars(a.reviews).avg;
     if (rated) return rated;
@@ -34,6 +82,7 @@ const PRICE: Record<TradeKind, [number, number]> = {
   builder: [1500, 6000],
   cleaner: [250, 450],
   gardener: [200, 400],
+  childminder: [150, 350],
   painter: [1200, 4000],
   welder: [800, 3000],
   mechanic: [400, 1500],
@@ -48,7 +97,7 @@ const NOTES = [
 export function demoQuotes(need: Need, trades: Trade[], now: string): Quote[] {
   const already = new Set(need.quotes.map((q) => q.tradeId));
   const fits = sortTrades(
-    trades.filter((tr) => tr.trade === need.kind && !tr.hidden && !already.has(tr.id)),
+    trades.filter((tr) => tr.trade === need.kind && canShow(tr) && !already.has(tr.id)),
     need.town,
   ).slice(0, 2);
   const [lo, hi] = PRICE[need.kind];
