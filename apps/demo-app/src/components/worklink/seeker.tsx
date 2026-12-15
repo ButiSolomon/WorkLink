@@ -22,7 +22,7 @@ import {
 import { statusLabel, t, typeLabel } from "@/lib/worklink/i18n";
 import { downloadCvPdf } from "@/lib/worklink/pdf";
 import { useWorklink } from "@/lib/worklink/store";
-import type { Job, SortKey } from "@/lib/worklink/types";
+import type { Application, Job, SortKey } from "@/lib/worklink/types";
 import { AreaChips, Card, Chip, CvPaper, DocGrid, fieldClass, Field, JobCard, openWhatsApp, Page, ShieldNote, WhatsAppIcon, copyText } from "./bits";
 import { useSheet } from "./sheet-context";
 import { HireBoard } from "./trades";
@@ -238,6 +238,7 @@ export function AppsView() {
         const employer = employerBy(data.employers, job.employerId);
         const bad = badStatus(app.status);
         const step = reachedStep(app);
+        if (app.via === "website") return <ExternalApp key={app.id} app={app} job={job} company={employer.name} />;
         return (
           <Card key={app.id}>
             <div className="flex items-start justify-between gap-3">
@@ -282,6 +283,46 @@ export function AppsView() {
       })}
       <CourseApps />
     </Page>
+  );
+}
+
+// A job the seeker went to apply for on the employer's own website: help them follow up.
+function ExternalApp({ app, job, company }: { app: Application; job: Job; company: string }) {
+  const lang = useWorklink((s) => s.prefs.lang);
+  const markExtDone = useWorklink((s) => s.markExtDone);
+  const openExternal = useWorklink((s) => s.openExternal);
+  const hasCv = useWorklink((s) => s.apps.some((a) => a.jobId === job.id && a.applicantId === "me" && a.via !== "website" && a.status !== "withdrawn"));
+  const sheet = useSheet();
+  const started = app.history[0]?.at ?? new Date().toISOString();
+  const by = new Date(started);
+  by.setDate(by.getDate() + 3);
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">{job.title}</h3>
+          <p className="text-sm text-muted">{company} · {when(started)}</p>
+        </div>
+        <Chip>{t(lang, "viaSite")}</Chip>
+      </div>
+      {app.finishedAt ? (
+        <p className="text-sm">✓ {t(lang, "extDone")} · {t(lang, "extFollowBy", { d: by.toISOString().slice(0, 10) })}</p>
+      ) : (
+        <div className="grid gap-2 rounded-xl bg-amber-soft p-3 text-sm">
+          <p className="font-semibold">{t(lang, "extFollow")}</p>
+          <div><Button size="sm" className="min-h-11" onClick={() => { markExtDone(app.id); toast(t(lang, "extDoneToast")); }}>{t(lang, "extDone")}</Button></div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {job.applyUrl && isOpen(job) ? (
+          <a className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => openExternal(job.id)}>
+            {t(lang, "extOpenAgain")}
+          </a>
+        ) : null}
+        {!hasCv && isOpen(job) ? <Button size="sm" className="min-h-11" onClick={() => sheet.openApply(job.id)}>{t(lang, "extAlsoCv")}</Button> : null}
+      </div>
+      {!hasCv && isOpen(job) ? <p className="text-xs text-muted">{t(lang, "extTip")}</p> : null}
+    </Card>
   );
 }
 

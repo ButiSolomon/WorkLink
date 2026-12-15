@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,9 @@ function JobSheet({ id }: { id: string }) {
   const job = data.jobs.find((j) => j.id === id);
   if (!job) return null;
   const employer = employerBy(data.employers, job.employerId);
-  const mine = data.apps.find((a) => a.jobId === id && a.applicantId === "me" && a.status !== "withdrawn");
+  const mine = data.apps.find((a) => a.jobId === id && a.applicantId === "me" && a.status !== "withdrawn" && a.via !== "website");
+  const ext = data.apps.find((a) => a.jobId === id && a.applicantId === "me" && a.via === "website");
+  const openExternal = useWorklink((s) => s.openExternal);
   const saved = data.saved.includes(id);
   const seeker = data.role === "seeker";
   const text = jobPlain(job, employer, lang);
@@ -126,7 +129,34 @@ function JobSheet({ id }: { id: string }) {
       ) : null}
       {seeker ? (
         mine ? <p className="rounded-xl bg-teal-soft px-3 py-2 font-semibold text-teal">{t(lang, "appliedStatus", { s: statusLabel(lang, mine.status) })}</p>
-        : isOpen(job) ? (
+        : isOpen(job) && job.applyUrl ? (
+          <div className="grid gap-2">
+            <div className="grid gap-1 rounded-2xl border-2 border-teal p-3">
+              <Button onClick={() => sheet.openApply(id)}>{t(lang, "applyCv")}</Button>
+              <p className="text-xs text-muted">{t(lang, "applyCvHelp")}</p>
+            </div>
+            <div className="grid gap-1 rounded-2xl border border-line p-3">
+              <a
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-teal px-4 font-semibold text-teal"
+                href={job.applyUrl}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                onClick={() => { openExternal(id); toast(t(lang, "extOpened")); }}
+              >
+                <ExternalLink className="size-4" aria-hidden="true" /> {t(lang, "applySite")}
+              </a>
+              <p className="text-xs text-muted">{t(lang, "applySiteHelp")}</p>
+              {ext ? <p className="text-xs font-semibold text-teal">✓ {t(lang, "extOpened")}</p> : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="wa" onClick={() => sheet.openWa(id)}><WhatsAppIcon /> {t(lang, "waApply")}</Button>
+              <Button variant="ghost" onClick={() => {
+                const result = toggleSave(id);
+                toast(t(lang, result === "saved" ? "savedToast" : "unsavedToast"));
+              }}>{saved ? t(lang, "savedJob") : t(lang, "saveJob")}</Button>
+            </div>
+          </div>
+        ) : isOpen(job) ? (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => sheet.openApply(id)}>{t(lang, "apply")}</Button>
             <Button variant="wa" onClick={() => sheet.openWa(id)}><WhatsAppIcon /> {t(lang, "waApply")}</Button>
@@ -346,7 +376,7 @@ function ApplicantsSheet({ id }: { id: string }) {
   const setInterview = useWorklink((s) => s.setInterview);
   const sheet = useSheet();
   const job = data.jobs.find((j) => j.id === id);
-  const list = data.apps.filter((a) => a.jobId === id && a.status !== "withdrawn");
+  const list = data.apps.filter((a) => a.jobId === id && a.status !== "withdrawn" && a.via !== "website");
   if (!job) return null;
   return (
     <div className="grid gap-4">

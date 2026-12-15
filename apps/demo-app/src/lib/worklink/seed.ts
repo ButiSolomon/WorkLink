@@ -75,6 +75,8 @@ export function seed(): Data {
       "Help bring in the maize harvest on farms outside Standerton. Daily pick-up at Sakhile taxi rank.",
       "Physically fit. No experience needed. Bring a hat and water bottle.", "No formal qualification", "published", -1),
   ];
+  const j4 = jobs.find((j) => j.id === "j4");
+  if (j4) Object.assign(j4, { applyUrl: "https://example.com/careers/admin-intern", extClicks: 7 });
   const app = (id: string, jobId: string, applicantId: string, status: Application["status"], cover: string): Application => ({
     id,
     jobId,

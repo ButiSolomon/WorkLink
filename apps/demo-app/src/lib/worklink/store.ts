@@ -58,6 +58,7 @@ export type JobInput = {
   desc: string;
   reqs: string;
   tier: "starter" | "featured";
+  applyUrl: string;
 };
 
 export type NeedInput = {
@@ -163,6 +164,8 @@ type Actions = {
   adminRemoveJob: (id: string, reason: string) => void;
   applyCourse: (courseId: string, motivation: string) => void;
   withdrawCourse: (id: string) => void;
+  openExternal: (jobId: string) => void;
+  markExtDone: (appId: string) => void;
 };
 
 function mediaSize(photos: Photo[], voice: string, ...docs: string[]) {
@@ -221,7 +224,7 @@ export const useWorklink = create<Store>()(
       },
       apply: (jobId, cover) => {
         const s = get();
-        if (s.apps.some((a) => a.jobId === jobId && a.applicantId === "me" && a.status !== "withdrawn")) return;
+        if (s.apps.some((a) => a.jobId === jobId && a.applicantId === "me" && a.status !== "withdrawn" && a.via !== "website")) return;
         const job = s.jobs.find((j) => j.id === jobId);
         if (!job) return;
         const employer = employerBy(s.employers, job.employerId);
@@ -365,6 +368,7 @@ export const useWorklink = create<Store>()(
           featured: input.tier === "featured",
           desc: input.desc.trim(),
           reqs: input.reqs.trim() || "None stated.",
+          applyUrl: input.applyUrl.trim() || undefined,
           status: "pending_review",
           posted: day(0),
         };
@@ -757,6 +761,24 @@ export const useWorklink = create<Store>()(
           notes: [note("me", `Application sent: ${course.title} at ${course.provider}. Free, always.`), ...s.notes],
         });
       },
+      openExternal: (jobId) => {
+        const s = get();
+        const job = s.jobs.find((j) => j.id === jobId);
+        if (!job?.applyUrl) return;
+        const had = s.apps.some((a) => a.jobId === jobId && a.applicantId === "me" && a.via === "website");
+        const now = new Date().toISOString();
+        const followBy = day(3);
+        set({
+          jobs: s.jobs.map((j) => (j.id === jobId ? { ...j, extClicks: (j.extClicks ?? 0) + 1 } : j)),
+          apps: had ? s.apps : [{
+            id: uid("a"), jobId, applicantId: "me", status: "submitted", cover: "", notes: "",
+            history: [{ s: "submitted", at: now }], via: "website",
+          }, ...s.apps],
+          notes: had ? s.notes : [note("me", `${job.title}: did you finish your application on the company website? Follow up by ${followBy} if you hear nothing.`), ...s.notes],
+        });
+      },
+      markExtDone: (appId) =>
+        set((s) => ({ apps: s.apps.map((a) => (a.id === appId ? { ...a, finishedAt: new Date().toISOString() } : a)) })),
       withdrawCourse: (id) =>
         set((s) => ({ courseApps: s.courseApps.map((a) => (a.id === id ? { ...a, status: "withdrawn" } : a)) })),
     }),

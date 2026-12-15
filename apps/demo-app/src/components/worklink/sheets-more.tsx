@@ -258,7 +258,7 @@ export function WaSheet({ jobId }: { jobId?: string }) {
   const on = data.me.consents.whatsapp;
   const end = useRef<HTMLDivElement>(null);
 
-  const appliedTo = (id: string) => data.apps.some((a) => a.jobId === id && a.applicantId === "me" && a.status !== "withdrawn");
+  const appliedTo = (id: string) => data.apps.some((a) => a.jobId === id && a.applicantId === "me" && a.status !== "withdrawn" && a.via !== "website");
   const [jobs] = useState<Job[]>(() => {
     if (jobId) return data.jobs.filter((j) => j.id === jobId);
     return data.jobs.filter((j) => isOpen(j) && matchesAlerts(j, data.alerts) && !appliedTo(j.id)).slice(0, 4);

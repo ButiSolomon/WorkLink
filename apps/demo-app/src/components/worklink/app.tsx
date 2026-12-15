@@ -118,7 +118,7 @@ function WorklinkApp() {
     (data.myTrade.signedUp ? countPending(data.myTrade.badges) : 0);
 
   useEffect(() => {
-    document.documentElement.lang = lang === "zu" ? "zu" : lang === "st" ? "st" : "en-ZA";
+    document.documentElement.lang = lang === "en" ? "en-ZA" : lang;
   }, [lang]);
 
   useEffect(() => {
@@ -229,9 +229,9 @@ function WorklinkApp() {
         </header>
         <div className="border-b border-line bg-card">
           <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2">
-            <div className="inline-flex overflow-hidden rounded-xl border border-line" role="group" aria-label={t(lang, "lang")}>
-              {([["en", "English"], ["zu", "isiZulu"], ["st", "Sesotho"]] as const).map(([key, label]) => (
-                <button key={key} type="button" aria-pressed={lang === key} className={lang === key ? "min-h-11 bg-teal px-3 text-sm font-semibold text-on-teal" : "min-h-11 px-3 text-sm font-semibold text-muted"} onClick={() => setPrefs({ lang: key })}>
+            <div className="inline-flex min-w-0 overflow-x-auto rounded-xl border border-line" role="group" aria-label={t(lang, "lang")}>
+              {([["en", "English"], ["zu", "isiZulu"], ["st", "Sesotho"], ["af", "Afrikaans"]] as const).map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={lang === key} className={lang === key ? "min-h-11 shrink-0 bg-teal px-2.5 text-sm font-semibold text-on-teal" : "min-h-11 shrink-0 px-2.5 text-sm font-semibold text-muted"} onClick={() => setPrefs({ lang: key })}>
                   {label}
                 </button>
               ))}

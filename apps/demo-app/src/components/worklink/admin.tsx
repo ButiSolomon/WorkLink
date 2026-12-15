@@ -35,6 +35,7 @@ export function ReviewView() {
               </div>
               <p className="text-sm">{job.desc}</p>
               <p className="text-sm text-muted">{job.reqs}</p>
+              {job.applyUrl ? <p className="rounded-xl bg-bg px-3 py-2 text-sm">Also takes applications at <b className="break-all">{job.applyUrl}</b>. Open it and check it is the company's real website and asks for no money.</p> : null}
               {hits.length ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">Possible scam wording: {hits.join(", ")}</p> : null}
               {!employer.verified ? <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm text-amber">Verify this employer first. Unverified employers cannot go live.</p> : null}
               <div className="flex flex-wrap gap-2">

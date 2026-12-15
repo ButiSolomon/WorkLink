@@ -181,6 +181,7 @@ export function JobCard({ job, extra }: { job: Job; extra?: ReactNode }) {
   const lang = data.prefs.lang;
   const employer = employerBy(data.employers, job.employerId);
   const applied = data.apps.some((a) => a.jobId === job.id && a.applicantId === "me" && a.status !== "withdrawn");
+  const external = Boolean(job.applyUrl);
   const left = closesText(lang, job.closing);
   const closingSoon = isOpen(job) && daysLeft(job.closing) <= 5;
   const good = isGoodMatch(job, data.me, data.alerts);
@@ -211,6 +212,7 @@ export function JobCard({ job, extra }: { job: Job; extra?: ReactNode }) {
         <Chip>{salaryText(lang, job)}</Chip>
         <Chip tone={closingSoon ? "amber" : "neutral"}>{isOpen(job) ? left : job.status === "removed" ? t(lang, "removed") : t(lang, "closed")}</Chip>
         {applied ? <Chip tone="navy">{t(lang, "applied")}</Chip> : null}
+        {external && !data.prefs.dataSaver ? <Chip>{t(lang, "viaSite")}</Chip> : null}
         {low ? <Chip tone="amber">{t(lang, "aboveQual")}</Chip> : good ? <Chip tone="teal">{t(lang, "goodMatch")}</Chip> : null}
         {extra}
       </div>

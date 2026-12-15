@@ -19,7 +19,7 @@ export function EmployerDash() {
   const sheet = useSheet();
   const employer = employerBy(data.employers, data.myEmployer);
   const mine = data.jobs.filter((j) => j.employerId === employer.id && j.status !== "deleted");
-  const apps = data.apps.filter((a) => mine.some((j) => j.id === a.jobId) && a.status !== "withdrawn");
+  const apps = data.apps.filter((a) => mine.some((j) => j.id === a.jobId) && a.status !== "withdrawn" && a.via !== "website");
 
   return (
     <>
@@ -57,7 +57,7 @@ export function EmployerDash() {
         </div>
         <div className="grid gap-3">
           {mine.length ? mine.map((job) => {
-            const count = data.apps.filter((a) => a.jobId === job.id && a.status !== "withdrawn").length;
+            const count = data.apps.filter((a) => a.jobId === job.id && a.status !== "withdrawn" && a.via !== "website").length;
             const label = job.status === "published"
               ? (isOpen(job) ? ["Live", "teal"] as const : ["Closed", "neutral"] as const)
               : job.status === "pending_review" ? ["Waiting for approval", "amber"] as const
@@ -75,6 +75,11 @@ export function EmployerDash() {
                   </div>
                   <Chip tone={label[1]}>{label[0]}</Chip>
                 </div>
+                {job.applyUrl ? (
+                  <p className="rounded-xl bg-bg px-3 py-2 text-sm">
+                    <b>{count}</b> applied with a WorkLink CV (you can shortlist them here) · <b>{job.extClicks ?? 0}</b> went to your website
+                  </p>
+                ) : null}
                 {expired ? <p className="text-sm text-muted">The closing date has passed, so job seekers no longer see it.</p> : null}
                 {job.rejectReason ? <p className="text-sm text-danger">Reason: {job.rejectReason}</p> : null}
                 {scamHits(`${job.title} ${job.desc} ${job.reqs}`).length ? (
@@ -123,6 +128,8 @@ export function PostJob() {
   const postJob = useWorklink((s) => s.postJob);
   const sheet = useSheet();
   const [text, setText] = useState({ title: "", desc: "", reqs: "" });
+  const [how, setHow] = useState<"worklink" | "site">("worklink");
+  const [url, setUrl] = useState("");
   const hits = scamHits(`${text.title} ${text.desc} ${text.reqs}`);
 
   return (
@@ -145,6 +152,7 @@ export function PostJob() {
             closing: String(fd.get("close") ?? ""),
             desc: String(fd.get("desc") ?? ""),
             reqs: String(fd.get("reqs") ?? ""),
+            applyUrl: how === "site" ? url.trim() : "",
             tier: (fd.get("tier") === "featured" ? "featured" : "starter"),
           };
           const result = postJob(input);
@@ -188,6 +196,22 @@ export function PostJob() {
         <Field label="Requirements">
           <textarea className={`${fieldClass} min-h-20`} name="reqs" placeholder="Licence, experience, languages…" value={text.reqs} onChange={(e) => setText({ ...text, reqs: e.target.value })} />
         </Field>
+        <fieldset className="grid gap-2 rounded-xl border border-line p-3">
+          <legend className="px-1 text-sm font-semibold">How should people apply?</legend>
+          <label className="flex min-h-11 items-start gap-3 text-sm font-normal">
+            <input type="radio" name="how" checked={how === "worklink"} onChange={() => setHow("worklink")} className="mt-0.5 size-5 accent-teal" />
+            <span><b>On Lekwa WorkLink</b> (recommended). Applicants arrive with a CV you can shortlist, message and track here.</span>
+          </label>
+          <label className="flex min-h-11 items-start gap-3 text-sm font-normal">
+            <input type="radio" name="how" checked={how === "site"} onChange={() => setHow("site")} className="mt-0.5 size-5 accent-teal" />
+            <span><b>Also on our own website.</b> Seekers can still send their WorkLink CV, and we count how many go to your website.</span>
+          </label>
+          {how === "site" ? (
+            <Field label="Link to the job on your website">
+              <input className={fieldClass} name="url" type="url" required inputMode="url" pattern="https://.*" placeholder="https://yourcompany.co.za/careers" value={url} onChange={(e) => setUrl(e.target.value)} />
+            </Field>
+          ) : null}
+        </fieldset>
         {hits.length ? (
           <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm text-amber">
             These words often appear in scams: {hits.join(", ")}. If the job is honest you can still submit. Admin will read it. Never ask seekers for money.

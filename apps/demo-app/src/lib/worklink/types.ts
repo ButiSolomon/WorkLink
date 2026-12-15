@@ -1,5 +1,5 @@
 export type Role = "seeker" | "employer" | "admin" | "worker";
-export type Lang = "en" | "zu" | "st";
+export type Lang = "en" | "zu" | "st" | "af";
 export type ThemeChoice = "system" | "light" | "dark";
 export type JobType = "full_time" | "part_time" | "contract" | "temporary" | "learnership" | "internship";
 export type JobStatus = "published" | "pending_review" | "rejected" | "removed" | "closed" | "filled" | "deleted";
@@ -216,6 +216,10 @@ export type Job = {
   status: JobStatus;
   posted: string;
   rejectReason?: string;
+  // Optional: the employer also takes applications on their own website.
+  applyUrl?: string;
+  // How many job seekers tapped through to that website.
+  extClicks?: number;
 };
 
 export type Education = { id: string; what: string; where: string; year: string };
@@ -263,6 +267,9 @@ export type Application = {
   notes: string;
   interviewAt?: string;
   history: { s: AppStatus; at: string }[];
+  // "website": the seeker went to the employer's own website. The employer does not get these here.
+  via?: "website";
+  finishedAt?: string;
 };
 
 export type Doc = {
