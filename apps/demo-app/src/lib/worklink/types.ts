@@ -12,7 +12,15 @@ export type AppStatus =
   | "hired"
   | "withdrawn";
 export type Plan = "starter" | "featured" | "pro";
-export type TradeKind = "plumber" | "electrician" | "builder" | "welder" | "painter" | "mechanic";
+export type TradeKind =
+  | "plumber"
+  | "electrician"
+  | "builder"
+  | "welder"
+  | "painter"
+  | "mechanic"
+  | "cleaner"
+  | "gardener";
 // Listing is free for tradespeople (Buti, 2026-12-13): many are work seekers too.
 export type TradePlan = "none" | "listed";
 export type ReportReason = "money" | "fake" | "wrong" | "offensive" | "other";
@@ -31,7 +39,15 @@ export type TabId =
   | "reports"
   | "verify"
   | "overview"
-  | "listing";
+  | "learn"
+  | "listing"
+  | "requests";
+
+export type Review = { id: string; by: string; stars: number; text: string; at: string };
+
+// A photo of finished work. Real uploads carry a compressed data URL in `src`.
+// Demo photos have no `src` and are drawn as a light placeholder tile (no download).
+export type Photo = { id: string; caption: string; src?: string };
 
 export type Trade = {
   id: string;
@@ -43,6 +59,11 @@ export type Trade = {
   years: number;
   plan: Exclude<TradePlan, "none">;
   verified: boolean;
+  photos: Photo[];
+  // Words of a short spoken intro. Demo trades play it with the phone's own voice.
+  voiceText: string;
+  reviews: Review[];
+  hidden?: boolean;
 };
 
 export type MyTrade = {
@@ -53,6 +74,70 @@ export type MyTrade = {
   about: string;
   years: number;
   plan: TradePlan;
+  photos: Photo[];
+  // A recorded voice note as a data URL, or "".
+  voice: string;
+  voiceSecs: number;
+  waRequests: boolean;
+};
+
+export type NeedWhen = "today" | "week" | "flexible";
+
+export type Quote = {
+  id: string;
+  tradeId: string;
+  name: string;
+  amount: number;
+  note: string;
+  at: string;
+};
+
+// "I need someone": a customer asks for a worker, nearby tradespeople reply with a quote.
+export type Need = {
+  id: string;
+  mine: boolean;
+  name: string;
+  phone: string;
+  kind: TradeKind;
+  town: string;
+  when: NeedWhen;
+  details: string;
+  at: string;
+  status: "open" | "done" | "removed";
+  quotes: Quote[];
+  picked?: string;
+};
+
+export type CourseKind = "learnership" | "short" | "skills";
+
+export type Course = {
+  id: string;
+  title: string;
+  provider: string;
+  town: string;
+  kind: CourseKind;
+  nqf: string;
+  months: number;
+  stipend: number;
+  closing: string;
+  reqs: string;
+  about: string;
+  accredited: boolean;
+};
+
+export type FlagKind = "trade" | "need" | "general";
+export type FlagReason = "deposit" | "fake" | "unsafe" | "other";
+
+// Scam reports about tradespeople, requests or anything else (job reports use Report).
+export type Flag = {
+  id: string;
+  kind: FlagKind;
+  refId: string;
+  label: string;
+  reason: FlagReason;
+  details: string;
+  at: string;
+  status: "open" | "dismissed" | "actioned";
 };
 
 export type Employer = {
@@ -149,7 +234,7 @@ export type Report = {
 };
 
 export type Note = { id: string; to: string; text: string; at: string; read: boolean };
-export type Alerts = { towns: string[]; cats: string[] };
+export type Alerts = { towns: string[]; cats: string[]; waDaily?: boolean };
 export type Prefs = { lang: Lang; dataSaver: boolean; theme: ThemeChoice };
 
 export type Filters = {
@@ -171,6 +256,10 @@ export type Data = {
   jobs: Job[];
   trades: Trade[];
   myTrade: MyTrade;
+  needs: Need[];
+  courses: Course[];
+  interested: string[];
+  flags: Flag[];
   others: Other[];
   myEmployer: string;
   prefs: Prefs;

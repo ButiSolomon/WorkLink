@@ -18,6 +18,7 @@ import { useWorklink, type QuickInput } from "@/lib/worklink/store";
 import type { AppStatus, ReportReason } from "@/lib/worklink/types";
 import { Chip, copyText, CvPaper, DocGrid, fieldClass, Field, openWhatsApp, ShieldNote, WhatsAppIcon } from "./bits";
 import { useSheet, type SheetState } from "./sheet-context";
+import { FlagSheet, NeedSheet, TradeSheet, WaSheet } from "./sheets-more";
 
 export function SheetHost({ sheet }: { sheet: SheetState }) {
   const close = useSheet().close;
@@ -61,6 +62,10 @@ function SheetBody({ sheet }: { sheet: SheetState }) {
   if (sheet.kind === "notes") return <NotesSheet />;
   if (sheet.kind === "applicants") return <ApplicantsSheet id={sheet.id} />;
   if (sheet.kind === "cv") return <CvSheet appId={sheet.appId} />;
+  if (sheet.kind === "trade") return <TradeSheet id={sheet.id} />;
+  if (sheet.kind === "need") return <NeedSheet trade={sheet.trade} />;
+  if (sheet.kind === "flag") return <FlagSheet target={sheet.target} refId={sheet.refId} label={sheet.label} />;
+  if (sheet.kind === "wa") return <WaSheet jobId={sheet.jobId} />;
   return <RejectSheet id={sheet.id} />;
 }
 
@@ -123,6 +128,7 @@ function JobSheet({ id }: { id: string }) {
         : isOpen(job) ? (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => sheet.openApply(id)}>{t(lang, "apply")}</Button>
+            <Button variant="wa" onClick={() => sheet.openWa(id)}><WhatsAppIcon /> {t(lang, "waApply")}</Button>
             <Button variant="ghost" onClick={() => {
               const result = toggleSave(id);
               toast(t(lang, result === "saved" ? "savedToast" : "unsavedToast"));

@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { TabId } from "@/lib/worklink/types";
+import type { FlagKind, TabId, TradeKind } from "@/lib/worklink/types";
 
 export type SheetState =
   | { kind: "job"; id: string }
@@ -9,7 +9,11 @@ export type SheetState =
   | { kind: "notes" }
   | { kind: "applicants"; id: string }
   | { kind: "cv"; appId: string }
-  | { kind: "reject"; id: string };
+  | { kind: "reject"; id: string }
+  | { kind: "trade"; id: string }
+  | { kind: "need"; trade?: TradeKind }
+  | { kind: "flag"; target: FlagKind; refId: string; label: string }
+  | { kind: "wa"; jobId?: string };
 
 export type SheetApi = {
   openJob: (id: string) => void;
@@ -20,6 +24,11 @@ export type SheetApi = {
   openApplicants: (id: string) => void;
   openCv: (appId: string) => void;
   openReject: (id: string) => void;
+  openTrade: (id: string) => void;
+  openNeed: (trade?: TradeKind) => void;
+  openFlag: (target: FlagKind, refId: string, label: string) => void;
+  // WhatsApp preview: alerts for the person, or one job when jobId is given.
+  openWa: (jobId?: string) => void;
   close: () => void;
   go: (tab: TabId) => void;
 };

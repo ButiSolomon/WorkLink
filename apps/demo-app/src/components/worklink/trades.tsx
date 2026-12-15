@@ -1,68 +1,72 @@
+import { BadgeCheck, MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { TOWNS, TRADE_KINDS } from "@/lib/worklink/constants";
+import { when } from "@/lib/worklink/format";
 import { t, type Key } from "@/lib/worklink/i18n";
+import { needsFor, sortTrades, waLink } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
-import type { Lang, Trade, TradeKind } from "@/lib/worklink/types";
-import { Card, Chip, fieldClass, Field, WhatsAppIcon } from "./bits";
+import type { Lang, MyTrade, Need, Trade, TradeKind } from "@/lib/worklink/types";
+import { AreaChips, Card, Chip, fieldClass, Field, Page, WhatsAppIcon } from "./bits";
+import { PhotoGrid, PhotoUploader, StarRow, VoicePlayer, VoiceRecorder } from "./media";
+import { useSheet } from "./sheet-context";
 
 export function tradeName(lang: Lang, kind: TradeKind) {
   return t(lang, `trade_${kind}` as Key);
 }
 
-function waLink(phone: string, text: string) {
-  const digits = phone.replace(/\D/g, "");
-  const n = digits.startsWith("0") ? `27${digits.slice(1)}` : digits;
-  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+// The tradesperson using this phone, shaped like a list entry.
+export function myTradeRow(mine: MyTrade): Trade {
+  return {
+    id: "me",
+    name: mine.name,
+    trade: mine.trade,
+    town: mine.town,
+    phone: mine.phone,
+    about: mine.about,
+    years: mine.years,
+    plan: "listed",
+    verified: false,
+    photos: mine.photos,
+    voiceText: "",
+    reviews: [],
+  };
 }
 
 export function HireBoard() {
   const data = useWorklink();
   const setRole = useWorklink((s) => s.setRole);
+  const sheet = useSheet();
   const lang = data.prefs.lang;
   const [q, setQ] = useState("");
   const [town, setTown] = useState("");
   const [kind, setKind] = useState<"" | TradeKind>("");
 
   const list = useMemo(() => {
-    const mine: Trade | null = data.myTrade.plan === "none" ? null : {
-      id: "me",
-      name: data.myTrade.name,
-      trade: data.myTrade.trade,
-      town: data.myTrade.town,
-      phone: data.myTrade.phone,
-      about: data.myTrade.about,
-      years: data.myTrade.years,
-      plan: data.myTrade.plan,
-      verified: false,
-    };
-    let rows = mine ? [mine, ...data.trades] : [...data.trades];
+    const mine = data.myTrade.plan === "none" ? null : myTradeRow(data.myTrade);
+    let rows = (mine ? [mine, ...data.trades] : [...data.trades]).filter((row) => !row.hidden);
     const query = q.trim().toLowerCase();
     if (query) {
-      rows = rows.filter((row) => `${row.name} ${row.trade} ${row.about}`.toLowerCase().includes(query));
+      rows = rows.filter((row) => `${row.name} ${row.trade} ${tradeName(lang, row.trade)} ${row.about}`.toLowerCase().includes(query));
     }
     if (town) rows = rows.filter((row) => row.town === town);
     if (kind) rows = rows.filter((row) => row.trade === kind);
-    rows.sort((a, b) => {
-      const near = Number(b.town === data.me.town) - Number(a.town === data.me.town);
-      if (near) return near;
-      const checked = Number(b.verified) - Number(a.verified);
-      if (checked) return checked;
-      return a.name.localeCompare(b.name);
-    });
-    return rows;
-  }, [data.me.town, data.myTrade, data.trades, kind, q, town]);
+    return sortTrades(rows, data.me.town);
+  }, [data.me.town, data.myTrade, data.trades, kind, lang, q, town]);
 
   return (
     <>
-      <form className="search-grid" role="search" onSubmit={(e) => e.preventDefault()}>
-        <input className={fieldClass} value={q} placeholder={t(lang, "hireSearch")} aria-label={t(lang, "hireSearch")} onChange={(e) => setQ(e.target.value)} />
-        <select className={fieldClass} aria-label={t(lang, "town")} value={town} onChange={(e) => setTown(e.target.value)}>
-          <option value="">{t(lang, "allTowns")}</option>
-          {TOWNS.map((name) => <option key={name}>{name}</option>)}
-        </select>
-      </form>
+      <Card className="border border-teal">
+        <h2 className="font-display text-xl font-extrabold">{t(lang, "needTitle")}</h2>
+        <p className="text-sm text-muted">{t(lang, "needHelp")}</p>
+        <div>
+          <Button onClick={() => sheet.openNeed(kind || undefined)}>{t(lang, "needPost")}</Button>
+        </div>
+      </Card>
+      <MyNeeds />
+      <input className={fieldClass} value={q} placeholder={t(lang, "hireSearch")} aria-label={t(lang, "hireSearch")} onChange={(e) => setQ(e.target.value)} />
+      <AreaChips value={town} onChange={setTown} />
       <div className="scroll-x">
         <TradeChip pressed={kind === ""} onClick={() => setKind("")}>{t(lang, "allTrades")}</TradeChip>
         {TRADE_KINDS.map((item) => (
@@ -79,7 +83,7 @@ export function HireBoard() {
       </div>
       <Card>
         <h2 className="font-display text-xl font-extrabold">{t(lang, "hireCta")}</h2>
-        <p className="text-sm text-muted">{t(lang, "hireCtaHelp")}</p>
+        <p className="text-sm text-muted">{t(lang, "hireCtaHelp")} {t(lang, "noCv")}</p>
         <div>
           <Button onClick={() => { setRole("worker"); window.scrollTo({ top: 0 }); }}>{t(lang, "roleWorker")}</Button>
         </div>
@@ -88,27 +92,38 @@ export function HireBoard() {
   );
 }
 
+export function TrustChip({ verified }: { verified: boolean }) {
+  const lang = useWorklink((s) => s.prefs.lang);
+  return verified
+    ? <Chip tone="teal"><BadgeCheck className="size-3.5" aria-hidden="true" /> {t(lang, "verifiedWorker")}</Chip>
+    : <Chip tone="amber">{t(lang, "notVerifiedShort")}</Chip>;
+}
+
 function TradeCard({ row }: { row: Trade }) {
   const lang = useWorklink((s) => s.prefs.lang);
+  const sheet = useSheet();
+  const myVoice = useWorklink((s) => s.myTrade.voice);
+  const voice = row.id === "me" ? myVoice : "";
   const text = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${tradeName(lang, row.trade).toLowerCase()} in ${row.town}.`;
   return (
     <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-display text-lg font-semibold">{row.name}</h3>
-          <p className="text-sm text-muted">{row.town} · {t(lang, "yearsN", { n: row.years })}</p>
+          <p className="text-sm text-muted">{tradeName(lang, row.trade)} · {row.town} · {t(lang, "yearsN", { n: row.years })}</p>
         </div>
+        <TrustChip verified={row.verified} />
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Chip tone="teal">{tradeName(lang, row.trade)}</Chip>
-        {row.verified ? <Chip tone="teal">✓ {t(lang, "idChecked")}</Chip> : <Chip tone="amber">{t(lang, "notVerifiedShort")}</Chip>}
-      </div>
+      <StarRow reviews={row.reviews} />
       <p className="text-sm">{row.about}</p>
+      <PhotoGrid photos={row.photos} kind={row.trade} max={3} />
+      <VoicePlayer src={voice || undefined} text={row.voiceText} />
       <div className="flex flex-wrap gap-2">
-        <a className="inline-flex min-h-11 items-center rounded-xl bg-teal px-4 font-semibold text-on-teal" href={`tel:${row.phone.replace(/\s/g, "")}`}>{t(lang, "call")}</a>
         <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-wa px-4 font-semibold text-on-wa" href={waLink(row.phone, text)} target="_blank" rel="noopener noreferrer">
           <WhatsAppIcon /> {t(lang, "waAsk")}
         </a>
+        <a className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold" href={`tel:${row.phone.replace(/\s/g, "")}`}>{t(lang, "call")}</a>
+        <Button variant="ghost" onClick={() => sheet.openTrade(row.id)}>{t(lang, "viewProfile")}</Button>
       </div>
     </Card>
   );
@@ -122,6 +137,92 @@ function TradeChip({ pressed, onClick, children }: { pressed: boolean; onClick: 
   );
 }
 
+// The customer's own "I need someone" requests, with the quotes that came in.
+function MyNeeds() {
+  const needs = useWorklink((s) => s.needs);
+  const lang = useWorklink((s) => s.prefs.lang);
+  const mine = needs.filter((n) => n.mine && n.status !== "removed");
+  if (!mine.length) return null;
+  return (
+    <section className="grid gap-3" aria-label={t(lang, "myNeeds")}>
+      <h2 className="font-display text-xl font-extrabold">{t(lang, "myNeeds")}</h2>
+      {mine.map((need) => <MyNeedCard key={need.id} need={need} />)}
+    </section>
+  );
+}
+
+function MyNeedCard({ need }: { need: Need }) {
+  const data = useWorklink();
+  const pickQuote = useWorklink((s) => s.pickQuote);
+  const closeNeed = useWorklink((s) => s.closeNeed);
+  const sheet = useSheet();
+  const lang = data.prefs.lang;
+  const rows = [...need.quotes].sort((a, b) => a.amount - b.amount);
+  const chosen = need.quotes.find((q) => q.id === need.picked);
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">{tradeName(lang, need.kind)} · {need.town}</h3>
+          <p className="text-sm text-muted">{t(lang, `when_${need.when}` as Key)} · {t(lang, "postedAgo", { t: when(need.at) })}</p>
+        </div>
+        <Chip tone={need.status === "open" ? "teal" : "neutral"}>
+          {need.status === "open" ? t(lang, "quotesIn", { n: need.quotes.length }) : t(lang, "closedNeed")}
+        </Chip>
+      </div>
+      <p className="text-sm">{need.details}</p>
+      {rows.length ? (
+        <ul className="grid gap-2">
+          {rows.map((quote) => {
+            const trade = quote.tradeId === "me" ? myTradeRow(data.myTrade) : data.trades.find((tr) => tr.id === quote.tradeId);
+            const phone = trade?.phone ?? "";
+            const isPicked = need.picked === quote.id;
+            return (
+              <li key={quote.id} className={isPicked ? "grid gap-2 rounded-xl border-2 border-teal p-3" : "grid gap-2 rounded-xl border border-line p-3"}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <b className="font-display text-lg tabular-nums">R{quote.amount}</b>
+                  {trade ? <TrustChip verified={trade.verified} /> : null}
+                </div>
+                <p className="text-sm font-semibold">{quote.name} {trade ? <StarRow reviews={trade.reviews} className="ml-1" /> : null}</p>
+                {quote.note ? <p className="text-sm text-muted">{quote.note}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-wa px-3 text-sm font-semibold text-on-wa"
+                    href={waLink(phone, t(lang, "waAccept", { name: quote.name.split(" ")[0] ?? quote.name, amount: quote.amount, details: need.details }))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <WhatsAppIcon className="size-4" /> {t(lang, "waAsk")}
+                  </a>
+                  {trade && quote.tradeId !== "me" ? <Button variant="plain" size="sm" className="min-h-11" onClick={() => sheet.openTrade(trade.id)}>{t(lang, "viewProfile")}</Button> : null}
+                  {need.status === "open" ? (
+                    <Button
+                      variant={isPicked ? "ghost" : "primary"}
+                      size="sm"
+                      className="min-h-11"
+                      disabled={isPicked}
+                      onClick={() => { pickQuote(need.id, quote.id); toast(t(lang, "pickedToast")); }}
+                    >
+                      {isPicked ? `✓ ${t(lang, "picked")}` : t(lang, "pick")}
+                    </Button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="text-sm text-muted">{t(lang, "noQuotes")}</p>}
+      <p className="rounded-xl bg-teal-soft px-3 py-2 text-sm">{t(lang, "payDirect")}</p>
+      <div className="flex flex-wrap gap-2">
+        {chosen && chosen.tradeId !== "me" ? (
+          <Button variant="ghost" size="sm" onClick={() => sheet.openTrade(chosen.tradeId)}>{t(lang, "rateAfter", { name: chosen.name.split(" ")[0] ?? chosen.name })}</Button>
+        ) : null}
+        {need.status === "open" ? <Button variant="plain" size="sm" onClick={() => closeNeed(need.id)}>{t(lang, "closeNeed")}</Button> : null}
+      </div>
+    </Card>
+  );
+}
+
 export function ListingView() {
   const data = useWorklink();
   const updateMyTrade = useWorklink((s) => s.updateMyTrade);
@@ -129,9 +230,9 @@ export function ListingView() {
   const lang = data.prefs.lang;
   const mine = data.myTrade;
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-5">
+    <Page>
       <h1 className="font-display text-3xl font-extrabold">{t(lang, "listingTitle")}</h1>
-      <p className="text-muted">{t(lang, "listingHelp")}</p>
+      <p className="text-muted">{t(lang, "listingHelp")} {t(lang, "noCv")}</p>
       <Card className={mine.plan === "none" ? "" : "border border-teal"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-semibold">{mine.plan === "none" ? t(lang, "notOnList") : t(lang, "onList")}</p>
@@ -142,6 +243,14 @@ export function ListingView() {
           )}
         </div>
         <p className="text-sm text-muted">{t(lang, "freeListing")}</p>
+      </Card>
+      <Card>
+        <h2 className="font-display text-xl font-extrabold">{t(lang, "photosTitle")}</h2>
+        <PhotoUploader />
+      </Card>
+      <Card>
+        <h2 className="font-display text-xl font-extrabold">{t(lang, "voiceTitle")}</h2>
+        <VoiceRecorder />
       </Card>
       <form
         className="grid gap-3 rounded-2xl bg-card p-4 shadow-card"
@@ -179,6 +288,103 @@ export function ListingView() {
         <Field label={t(lang, "aboutWork")}><textarea className={`${fieldClass} min-h-24`} name="about" required defaultValue={mine.about} /></Field>
         <Button type="submit">{t(lang, "saveListing")}</Button>
       </form>
-    </div>
+    </Page>
+  );
+}
+
+// Tradesperson side of "I need someone": open requests nearby, reply with a price.
+export function RequestsView() {
+  const data = useWorklink();
+  const setWaRequests = useWorklink((s) => s.setWaRequests);
+  const sheet = useSheet();
+  const lang = data.prefs.lang;
+  const mine = data.myTrade;
+  const [all, setAll] = useState(false);
+  const [town, setTown] = useState("");
+  let list = needsFor(data.needs, mine.trade, mine.town, all);
+  if (town) list = list.filter((n) => n.town === town);
+  return (
+    <Page>
+      <h1 className="font-display text-3xl font-extrabold">{t(lang, "reqTitle")}</h1>
+      <p className="text-muted">{t(lang, "reqHelp")}</p>
+      {mine.plan === "none" ? (
+        <Card className="border border-amber">
+          <p className="font-semibold">{t(lang, "reqListFirst")}</p>
+          <div><Button onClick={() => sheet.go("listing")}>{t(lang, "navListing")}</Button></div>
+        </Card>
+      ) : null}
+      <label className="flex min-h-11 items-start gap-3 rounded-2xl bg-card p-3 text-sm shadow-card">
+        <input type="checkbox" className="mt-0.5 size-5 accent-teal" checked={mine.waRequests} onChange={(e) => { setWaRequests(e.target.checked); toast(t(lang, e.target.checked ? "choiceOn" : "choiceOff")); }} />
+        <span>
+          <b className="flex items-center gap-1"><MessageCircle className="size-4 text-wa" aria-hidden="true" /> {t(lang, "reqWa")}</b>
+          <span className="text-muted">{t(lang, "reqWaHelp")}</span>
+        </span>
+      </label>
+      <AreaChips value={town} onChange={setTown} />
+      <label className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" className="size-5 accent-teal" checked={all} onChange={(e) => setAll(e.target.checked)} />
+        {t(lang, "reqAll")}
+      </label>
+      <div className="grid gap-3">
+        {list.length ? list.map((need) => <RequestCard key={need.id} need={need} canQuote={mine.plan !== "none"} />) : (
+          <Card><p className="py-6 text-center text-muted">{t(lang, "reqEmpty")}</p></Card>
+        )}
+      </div>
+    </Page>
+  );
+}
+
+function RequestCard({ need, canQuote }: { need: Need; canQuote: boolean }) {
+  const lang = useWorklink((s) => s.prefs.lang);
+  const quoteNeed = useWorklink((s) => s.quoteNeed);
+  const sheet = useSheet();
+  const myQuote = need.quotes.find((q) => q.tradeId === "me");
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">{tradeName(lang, need.kind)} · {need.town}</h3>
+          <p className="text-sm text-muted">{need.name} · {t(lang, `when_${need.when}` as Key)} · {t(lang, "postedAgo", { t: when(need.at) })}</p>
+        </div>
+        <Chip>{t(lang, "quotesIn", { n: need.quotes.length })}</Chip>
+      </div>
+      <p className="text-sm">{need.details}</p>
+      {myQuote ? (
+        <p className="rounded-xl bg-teal-soft px-3 py-2 text-sm font-semibold text-teal">{t(lang, "reqYours", { amount: myQuote.amount })}</p>
+      ) : null}
+      {open ? (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const amount = Math.max(0, Math.round(Number(fd.get("amount") ?? 0)));
+            if (!amount) return;
+            quoteNeed(need.id, amount, String(fd.get("note") ?? ""));
+            setOpen(false);
+            toast(t(lang, "reqSent"));
+          }}
+        >
+          <Field label={t(lang, "reqAmount")}><input className={fieldClass} name="amount" type="number" min={1} max={200000} inputMode="numeric" required defaultValue={myQuote?.amount} /></Field>
+          <Field label={t(lang, "reqNote")}><textarea className={`${fieldClass} min-h-20`} name="note" maxLength={300} placeholder={t(lang, "reqNotePh")} defaultValue={myQuote?.note} /></Field>
+          <p className="text-xs text-muted">{t(lang, "payDirect")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">{t(lang, "reqQuote")}</Button>
+            <Button variant="plain" onClick={() => setOpen(false)}>{t(lang, "cancel")}</Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!canQuote} onClick={() => setOpen(true)}>{myQuote ? t(lang, "reqEdit") : t(lang, "reqQuote")}</Button>
+          {myQuote ? (
+            <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-wa px-4 font-semibold text-on-wa" href={waLink(need.phone, `Hi ${need.name}, I sent you a quote of R${myQuote.amount} on Lekwa WorkLink for: ${need.details}`)} target="_blank" rel="noopener noreferrer">
+              <WhatsAppIcon /> {t(lang, "waAsk")}
+            </a>
+          ) : null}
+          <Button variant="link" className="text-danger" onClick={() => sheet.openFlag("need", need.id, `${tradeName(lang, need.kind)} request by ${need.name}, ${need.town}`)}>{t(lang, "reportWorker")}</Button>
+        </div>
+      )}
+    </Card>
   );
 }

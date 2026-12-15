@@ -1,0 +1,71 @@
+import type { Need, Quote, Review, Trade, TradeKind } from "./types.ts";
+
+// Plain helpers for the trades, requests and learn features. No React here, so they can be unit tested.
+
+export function waLink(phone: string, text: string) {
+  const digits = phone.replace(/\D/g, "");
+  const n = digits.startsWith("0") ? `27${digits.slice(1)}` : digits;
+  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+}
+
+export function stars(reviews: Review[]) {
+  if (!reviews.length) return { avg: 0, n: 0 };
+  const total = reviews.reduce((sum, r) => sum + r.stars, 0);
+  return { avg: Math.round((total / reviews.length) * 10) / 10, n: reviews.length };
+}
+
+// Near first, then ID-checked, then best rated, then by name.
+export function sortTrades<T extends Pick<Trade, "town" | "verified" | "reviews" | "name">>(rows: T[], myTown: string) {
+  return [...rows].sort((a, b) => {
+    const near = Number(b.town === myTown) - Number(a.town === myTown);
+    if (near) return near;
+    const checked = Number(b.verified) - Number(a.verified);
+    if (checked) return checked;
+    const rated = stars(b.reviews).avg - stars(a.reviews).avg;
+    if (rated) return rated;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+// Typical call-out or small-job prices in rand, used only to make demo quotes look real.
+const PRICE: Record<TradeKind, [number, number]> = {
+  plumber: [450, 950],
+  electrician: [500, 1200],
+  builder: [1500, 6000],
+  cleaner: [250, 450],
+  gardener: [200, 400],
+  painter: [1200, 4000],
+  welder: [800, 3000],
+  mechanic: [400, 1500],
+};
+
+const NOTES = [
+  "I can come {when}. Price includes parts I already carry. You pay me after the work is done.",
+  "Free check first, then we agree on the final price. Pay me directly when you are happy.",
+];
+
+// Up to two quotes from listed tradespeople of the right kind, nearest first.
+export function demoQuotes(need: Need, trades: Trade[], now: string): Quote[] {
+  const already = new Set(need.quotes.map((q) => q.tradeId));
+  const fits = sortTrades(
+    trades.filter((tr) => tr.trade === need.kind && !tr.hidden && !already.has(tr.id)),
+    need.town,
+  ).slice(0, 2);
+  const [lo, hi] = PRICE[need.kind];
+  const whenText = need.when === "today" ? "today" : need.when === "week" ? "this week" : "when it suits you";
+  return fits.map((tr, i) => ({
+    id: `q-${need.id}-${tr.id}`,
+    tradeId: tr.id,
+    name: tr.name,
+    amount: Math.round((lo + ((hi - lo) * (i + 1)) / 3) / 10) * 10,
+    note: NOTES[i % NOTES.length]!.replace("{when}", whenText),
+    at: now,
+  }));
+}
+
+// Requests a tradesperson should see: open, not removed, their trade unless `all`, their area first.
+export function needsFor(needs: Need[], kind: TradeKind, town: string, all: boolean) {
+  return needs
+    .filter((n) => n.status === "open" && (all || n.kind === kind))
+    .sort((a, b) => Number(b.town === town) - Number(a.town === town) || b.at.localeCompare(a.at));
+}

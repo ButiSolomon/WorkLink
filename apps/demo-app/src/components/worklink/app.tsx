@@ -1,5 +1,5 @@
-import { Bell, Bookmark, Briefcase, Building2, ChartColumn, ClipboardList, FileText, Flag, LayoutDashboard, Monitor, Moon, Settings2, ShieldCheck, SquarePlus, Sun, UserRound, Wrench } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Bell, Bookmark, Briefcase, Building2, ChartColumn, ClipboardList, FileText, Flag, GraduationCap, Inbox, LayoutDashboard, Monitor, Moon, Settings2, ShieldCheck, SquarePlus, Sun, UserRound, Wrench } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FONT_HREF } from "@/lib/worklink/constants";
@@ -9,16 +9,21 @@ import { loadDocs } from "@/lib/worklink/docs";
 import { useWorklink } from "@/lib/worklink/store";
 import type { Role, TabId, ThemeChoice } from "@/lib/worklink/types";
 import { Logo } from "./bits";
-import { OverviewView, ReportsView, ReviewView, VerifyView } from "./admin";
-import { CompanyView, EmployerDash, PostJob } from "./employer";
+import { LearnView } from "./learn";
 import { AppsView, CvView, JobsView, ProfileView, SavedView } from "./seeker";
-import { ListingView } from "./trades";
+import { ListingView, RequestsView } from "./trades";
+
+// Employer and admin screens load only when someone opens them, so job seekers on
+// cheap phones download less.
+const EmployerBody = lazy(() => import("./employer-body"));
+const AdminBody = lazy(() => import("./admin-body"));
 import { SheetCtx, type SheetApi, type SheetState } from "./sheet-context";
 import { SheetHost } from "./sheets";
 
 const NAV: Record<Role, { id: TabId; label: string; icon: typeof Briefcase }[]> = {
   seeker: [
     { id: "jobs", label: "navJobs", icon: Briefcase },
+    { id: "learn", label: "navLearn", icon: GraduationCap },
     { id: "apps", label: "navApps", icon: ClipboardList },
     { id: "saved", label: "navSaved", icon: Bookmark },
     { id: "cv", label: "navCv", icon: FileText },
@@ -36,7 +41,8 @@ const NAV: Record<Role, { id: TabId; label: string; icon: typeof Briefcase }[]> 
     { id: "overview", label: "Overview", icon: ChartColumn },
   ],
   worker: [
-    { id: "listing", label: "My listing", icon: Wrench },
+    { id: "requests", label: "navRequests", icon: Inbox },
+    { id: "listing", label: "navListing", icon: Wrench },
   ],
 };
 
@@ -101,7 +107,9 @@ function WorklinkApp() {
   const role = data.role;
   const tab = data.tab[role];
   const unread = inboxOf(data).filter((n) => !n.read).length;
-  const openReports = new Set(data.reports.filter((r) => r.status === "open").map((r) => r.jobId)).size;
+  const openReports =
+    new Set(data.reports.filter((r) => r.status === "open").map((r) => r.jobId)).size +
+    data.flags.filter((f) => f.status === "open").length;
 
   useEffect(() => {
     document.documentElement.lang = lang === "zu" ? "zu" : lang === "st" ? "st" : "en-ZA";
@@ -142,6 +150,10 @@ function WorklinkApp() {
     openApplicants: (id) => setSheet({ kind: "applicants", id }),
     openCv: (appId) => setSheet({ kind: "cv", appId }),
     openReject: (id) => setSheet({ kind: "reject", id }),
+    openTrade: (id) => setSheet({ kind: "trade", id }),
+    openNeed: (trade) => setSheet({ kind: "need", trade }),
+    openFlag: (target, refId, label) => setSheet({ kind: "flag", target, refId, label }),
+    openWa: (jobId) => setSheet({ kind: "wa", jobId }),
     close: () => setSheet(null),
     go: (next) => {
       const current = useWorklink.getState().role;
@@ -152,7 +164,7 @@ function WorklinkApp() {
   }), []);
 
   const nav = NAV[role];
-  const labelFor = (item: (typeof nav)[number]) => (role === "seeker" ? t(lang, item.label as "navJobs") : item.label);
+  const labelFor = (item: (typeof nav)[number]) => (role === "seeker" || role === "worker" ? t(lang, item.label as "navJobs") : item.label);
 
   return (
     <SheetCtx.Provider value={api}>
@@ -301,21 +313,18 @@ function WorklinkApp() {
   );
 }
 
+function Loading() {
+  return <p className="mx-auto max-w-3xl px-4 py-8 text-muted">Loading…</p>;
+}
+
 function RoleBody({ role, tab }: { role: Role; tab: TabId }) {
-  if (role === "employer") {
-    if (tab === "post") return <PostJob />;
-    if (tab === "company") return <CompanyView />;
-    return <EmployerDash />;
-  }
-  if (role === "admin") {
-    if (tab === "reports") return <ReportsView />;
-    if (tab === "verify") return <VerifyView />;
-    if (tab === "overview") return <OverviewView />;
-    return <ReviewView />;
-  }
+  if (role === "employer") return <Suspense fallback={<Loading />}><EmployerBody tab={tab} /></Suspense>;
+  if (role === "admin") return <Suspense fallback={<Loading />}><AdminBody tab={tab} /></Suspense>;
   if (role === "worker") {
-    return <ListingView />;
+    if (tab === "listing") return <ListingView />;
+    return <RequestsView />;
   }
+  if (tab === "learn") return <LearnView />;
   if (tab === "apps") return <AppsView />;
   if (tab === "saved") return <SavedView />;
   if (tab === "cv") return <CvView />;

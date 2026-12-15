@@ -1,4 +1,4 @@
-import type { Application, Data, Employer, Job, JobStatus, JobType, Trade } from "./types";
+import type { Application, Course, Data, Employer, Job, JobStatus, JobType, Need, Photo, Review, Trade, TradeKind } from "./types";
 import { day, uid } from "./format";
 
 function J(
@@ -71,6 +71,9 @@ export function seed(): Data {
     J("j9", "e4", "Loader", "Morgenzon", "temporary", "Transport and Logistics", 3000, 3400, 5, false,
       "Load and unload delivery trucks at the Morgenzon yard. Day shift.",
       "Physically fit. Steel-toe boots. No experience needed.", "No formal qualification", "published", -1),
+    J("j10", "e1", "Seasonal maize harvest hands", "Lekwa farms", "temporary", "Agriculture and Farming", 3200, 3600, 7, false,
+      "Help bring in the maize harvest on farms outside Standerton. Daily pick-up at Sakhile taxi rank.",
+      "Physically fit. No experience needed. Bring a hat and water bottle.", "No formal qualification", "published", -1),
   ];
   const app = (id: string, jobId: string, applicantId: string, status: Application["status"], cover: string): Application => ({
     id,
@@ -83,15 +86,105 @@ export function seed(): Data {
       ? [{ s: "submitted", at: now }]
       : [{ s: "submitted", at: now }, { s: status, at: now }],
   });
+  const rv = (id: string, by: string, stars: number, text: string, ago: number): Review => ({
+    id, by, stars, text, at: new Date(Date.now() - ago * 86_400_000).toISOString(),
+  });
+  const ph = (id: string, ...captions: string[]): Photo[] => captions.map((caption, i) => ({ id: `${id}p${i}`, caption }));
+  const tr = (
+    id: string, name: string, trade: TradeKind, town: string, phone: string, about: string, years: number,
+    verified: boolean, photos: string[], voiceText: string, reviews: Review[],
+  ): Trade => ({ id, name, trade, town, phone, about, years, plan: "listed", verified, photos: ph(id, ...photos), voiceText, reviews });
   const trades: Trade[] = [
-    { id: "t1", name: "Sipho Mahlangu", trade: "plumber", town: "Standerton", phone: "082 000 0142", about: "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", years: 11, plan: "listed", verified: true },
-    { id: "t2", name: "Thabo Nkosi", trade: "electrician", town: "Sakhile", phone: "071 000 0188", about: "House wiring, DB boards, prepaid meter faults and plug points.", years: 9, plan: "listed", verified: true },
-    { id: "t3", name: "Lerato Dube", trade: "electrician", town: "Standerton", phone: "073 000 0160", about: "Lighting, stove points and small repairs. Weekends available.", years: 4, plan: "listed", verified: false },
-    { id: "t4", name: "Jabu Mokoena", trade: "welder", town: "Morgenzon", phone: "082 000 0177", about: "Gates, burglar bars and farm repairs. I travel to Standerton.", years: 15, plan: "listed", verified: true },
-    { id: "t5", name: "Nomsa Khumalo", trade: "painter", town: "Standerton", phone: "072 000 0133", about: "Interior and exterior painting for houses and small shops.", years: 6, plan: "listed", verified: true },
-    { id: "t6", name: "Musa Zwane", trade: "builder", town: "Sakhile", phone: "071 000 0191", about: "Plastering, small rooms and crack repairs. I bring a helper.", years: 8, plan: "listed", verified: true },
-    { id: "t7", name: "Bongani Dlamini", trade: "mechanic", town: "Thuthukani", phone: "073 000 0120", about: "Bakkie and car servicing, brakes and batteries.", years: 7, plan: "listed", verified: false },
-    { id: "t8", name: "Piet van Zyl", trade: "plumber", town: "Thuthukani", phone: "082 000 0104", about: "Farm plumbing and borehole pumps.", years: 20, plan: "listed", verified: true },
+    tr("t1", "Sipho Mahlangu", "plumber", "Standerton", "082 000 0142", "Leaks, blocked drains, geysers and toilet fittings. Same-day call-outs in Standerton.", 11, true,
+      ["New geyser fitted, Meyerville", "Kitchen sink and taps", "Burst pipe fixed"],
+      "Sawubona, I am Sipho. I have been a plumber in Standerton for eleven years. I fix leaks, blocked drains and geysers, and I can come the same day.",
+      [rv("t1r1", "Zanele, Standerton", 5, "Came the same day and fixed our geyser. Fair price.", 6), rv("t1r2", "Mr Botha, Standerton", 5, "Clean work, explained everything.", 20), rv("t1r3", "Lindiwe, Sakhile", 4, "Good job, came an hour late.", 41)]),
+    tr("t2", "Thabo Nkosi", "electrician", "Sakhile", "071 000 0188", "House wiring, DB boards, prepaid meter faults and plug points.", 9, true,
+      ["DB board replaced", "Outside lights", "New plug points"],
+      "Hello, my name is Thabo. I am a qualified electrician in Sakhile with nine years of experience. I do house wiring, DB boards and prepaid meter faults. I give you a certificate of compliance when needed.",
+      [rv("t2r1", "Mpho, Sakhile", 5, "Sorted our prepaid meter problem quickly.", 3), rv("t2r2", "Nandi, Standerton", 4, "Good work. Bring your own bulbs.", 30)]),
+    tr("t3", "Lerato Dube", "electrician", "Standerton", "073 000 0160", "Lighting, stove points and small repairs. Weekends available.", 4, false,
+      ["Stove point installed"], "Hi, I am Lerato. I do lighting, stove points and small electrical repairs, and I am available on weekends.", []),
+    tr("t4", "Jabu Mokoena", "welder", "Morgenzon", "082 000 0177", "Gates, burglar bars and farm repairs. I travel to Standerton.", 15, true,
+      ["Sliding gate", "Burglar bars", "Trailer repair"],
+      "Good day, I am Jabu from Morgenzon. I have welded gates, burglar bars and farm equipment for fifteen years. I travel to Standerton and the farms.",
+      [rv("t4r1", "Van der Merwe farm", 5, "Fixed our trailer and cattle gate in one day.", 12)]),
+    tr("t5", "Nomsa Khumalo", "painter", "Standerton", "072 000 0133", "Interior and exterior painting for houses and small shops.", 6, true,
+      ["Spaza shop front", "Bedroom repaint"],
+      "Hello, I am Nomsa. I paint houses and small shops, inside and outside. I help you choose colours and I leave the place clean.",
+      [rv("t5r1", "Sibusiso, Sakhile", 5, "Our shop looks new. Customers noticed.", 9), rv("t5r2", "Anna, Standerton", 4, "Neat work, took one extra day.", 25)]),
+    tr("t6", "Musa Zwane", "builder", "Sakhile", "071 000 0191", "Plastering, small rooms and crack repairs. I bring a helper.", 8, true,
+      ["Back room built", "Wall plastered", "Crack repairs"],
+      "Sawubona, I am Musa, a builder in Sakhile. I build small rooms, plaster walls and fix cracks. I bring my own helper and tools.",
+      [rv("t6r1", "Thoko, Sakhile", 4, "Good builder. Agree on the price for materials first.", 15)]),
+    tr("t7", "Bongani Dlamini", "mechanic", "Thuthukani", "073 000 0120", "Bakkie and car servicing, brakes and batteries.", 7, false,
+      ["Bakkie service"], "Hi, I am Bongani. I service bakkies and cars, and fix brakes and batteries in Thuthukani.", []),
+    tr("t8", "Piet van Zyl", "plumber", "Lekwa farms", "082 000 0104", "Farm plumbing, borehole pumps and water tanks.", 20, true,
+      ["Borehole pump", "JoJo tank stand"],
+      "Goeie dag, I am Piet. I have done farm plumbing around Standerton for twenty years: borehole pumps, tanks and pipes.",
+      [rv("t8r1", "Dairy farm, Lekwa", 5, "Knows borehole pumps very well.", 18)]),
+    tr("t9", "Zodwa Shabangu", "cleaner", "Standerton", "072 000 0155", "House and office cleaning, ironing and move-out cleans. Own cleaning products.", 5, true,
+      ["Move-out clean", "Office cleaning"],
+      "Hello, my name is Zodwa. I clean houses and offices in Standerton. I do ironing and move-out cleaning and I bring my own products.",
+      [rv("t9r1", "Karen, Standerton", 5, "Honest and very thorough. Now comes every Friday.", 4), rv("t9r2", "Small office, Standerton", 5, "Reliable every week.", 35)]),
+    tr("t10", "Lucky Mthembu", "gardener", "Sakhile", "071 000 0166", "Grass cutting, garden clean-ups and refuse removal. Own brush cutter.", 3, false,
+      ["Yard clean-up"], "Hi, I am Lucky from Sakhile. I cut grass, clean yards and remove garden refuse. I have my own brush cutter.",
+      [rv("t10r1", "Gogo Ndlovu, Sakhile", 4, "Hard worker, friendly.", 7)]),
+    tr("t11", "Precious Nhlapo", "cleaner", "Sakhile", "073 000 0147", "Deep cleaning, windows and carpets. Weekends too.", 2, false,
+      [], "Hello, I am Precious. I do deep cleaning, windows and carpets in Sakhile, also on weekends.", []),
+  ];
+  const needs: Need[] = [
+    {
+      id: "nd1", mine: false, name: "Mrs Dlamini", phone: "072 000 0111", kind: "plumber", town: "Sakhile", when: "today",
+      details: "Kitchen tap is leaking and the sink drain is blocked.", at: new Date(Date.now() - 3_600_000).toISOString(),
+      status: "open", quotes: [],
+    },
+    {
+      id: "nd2", mine: false, name: "Standerton guest house", phone: "017 000 0123", kind: "electrician", town: "Standerton", when: "week",
+      details: "Three plug points not working and outside light keeps tripping.", at: new Date(Date.now() - 7_200_000).toISOString(),
+      status: "open", quotes: [],
+    },
+    {
+      id: "nd3", mine: true, name: "Thandi Mahlangu", phone: "072 555 0134", kind: "cleaner", town: "Standerton", when: "week",
+      details: "Move-out clean of a 2-bedroom flat before Friday.", at: new Date(Date.now() - 86_400_000).toISOString(),
+      status: "open",
+      quotes: [
+        { id: "q1", tradeId: "t9", name: "Zodwa Shabangu", amount: 450, note: "I can come on Thursday morning with my own products. Pay me after.", at: new Date(Date.now() - 80_000_000).toISOString() },
+        { id: "q2", tradeId: "t11", name: "Precious Nhlapo", amount: 380, note: "Free on Wednesday. Windows included.", at: new Date(Date.now() - 70_000_000).toISOString() },
+      ],
+    },
+  ];
+  const courses: Course[] = [
+    {
+      id: "c1", title: "Hospitality and food safety learnership", provider: "Lekwa Hospitality Academy (demo)", town: "Standerton",
+      kind: "learnership", nqf: "NQF 2", months: 12, stipend: 3000, closing: day(18), accredited: true,
+      about: "Kitchen, food safety and guest service, with practice at lodges and restaurants in Standerton.",
+      reqs: "Grade 10 or higher. Age 18 to 35. Unemployed.",
+    },
+    {
+      id: "c2", title: "Dairy and farm worker learnership", provider: "Lekwa Dairy (demo)", town: "Lekwa farms",
+      kind: "learnership", nqf: "NQF 1", months: 12, stipend: 2800, closing: day(11), accredited: true,
+      about: "Animal care, milking and farm safety. Transport from Sakhile on the staff bakkie.",
+      reqs: "No matric needed. Age 18 to 35. Able to do physical work.",
+    },
+    {
+      id: "c3", title: "Plumbing skills programme", provider: "Gert Sibande Skills Centre (demo)", town: "Sakhile",
+      kind: "skills", nqf: "NQF 3", months: 6, stipend: 2000, closing: day(25), accredited: true,
+      about: "Hands-on plumbing basics: pipes, fittings, geysers and safety. Leads to trade test preparation.",
+      reqs: "Grade 9 or higher with Maths. Age 18 to 35.",
+    },
+    {
+      id: "c4", title: "Computer basics and job readiness", provider: "Standerton Library (demo)", town: "Standerton",
+      kind: "short", nqf: "", months: 1, stipend: 0, closing: day(9), accredited: false,
+      about: "Email, Word, a CV and interview practice. Four Saturday mornings. Bring your ID.",
+      reqs: "Anyone looking for work. No qualification needed.",
+    },
+    {
+      id: "c5", title: "Learner's licence study group", provider: "Morgenzon Youth Desk (demo)", town: "Morgenzon",
+      kind: "short", nqf: "", months: 1, stipend: 0, closing: day(6), accredited: false,
+      about: "Study the K53 rules together and do practice tests before booking your learner's licence test.",
+      reqs: "Age 17 or older.",
+    },
   ];
   return {
     role: "seeker",
@@ -130,7 +223,19 @@ export function seed(): Data {
       about: "House wiring, DB boards and prepaid meter faults in Standerton and Sakhile.",
       years: 6,
       plan: "none",
+      photos: [],
+      voice: "",
+      voiceSecs: 0,
+      waRequests: true,
     },
+    needs,
+    courses,
+    interested: [],
+    flags: [{
+      id: "f1", kind: "general", refId: "", label: "Phone call", reason: "deposit",
+      details: "A man phoned saying he can get me a learnership at the mine if I pay R500 first.",
+      at: now, status: "open",
+    }],
     others: [
       {
         id: "s2", name: "Sipho Nkosi", town: "Sakhile", headline: "Farm worker, 3 years on a dairy", qual: "Grade 11", phone: "071 *** **12",
@@ -167,6 +272,6 @@ export function seed(): Data {
     ],
     alerts: { towns: ["Standerton"], cats: ["Retail and Sales", "Admin and Office"] },
     filters: { q: "", town: "", type: "", cat: "", sort: "match", qualify: false, alertsOnly: false, pay: 0 },
-    tab: { seeker: "jobs", employer: "dash", admin: "review", worker: "listing" },
+    tab: { seeker: "jobs", employer: "dash", admin: "review", worker: "requests" },
   };
 }

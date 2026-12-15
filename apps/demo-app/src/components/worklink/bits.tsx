@@ -1,7 +1,8 @@
-import { ShieldCheck } from "lucide-react";
+import { MapPin, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TOWNS } from "@/lib/worklink/constants";
 import { employerBy, isGoodMatch, isOpen, matchReasonKeys, qualifies, salaryText, closesText, daysLeft } from "@/lib/worklink/format";
 import { statusLabel, t, typeLabel } from "@/lib/worklink/i18n";
 import { useWorklink } from "@/lib/worklink/store";
@@ -83,7 +84,8 @@ export function ShieldNote() {
     <div className="flex gap-3 rounded-2xl bg-teal-soft p-3 text-sm text-fg" role="note">
       <ShieldCheck className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden="true" />
       <p>
-        <strong className="text-teal">{t(lang, "neverTitle")}</strong> {t(lang, "never")}
+        <strong className="text-teal">{t(lang, "neverTitle")}</strong> {t(lang, "never")}{" "}
+        <ReportScamLink />
       </p>
     </div>
   );
@@ -254,4 +256,37 @@ export function statusTone(status: string): "teal" | "danger" | "neutral" {
 export function StatusChip({ status }: { status: string }) {
   const lang = useWorklink((s) => s.prefs.lang);
   return <Chip tone={statusTone(status)}>{statusLabel(lang, status)}</Chip>;
+}
+
+// One-tap area filter. Easier than a dropdown on a small phone.
+export function AreaChips({ value, onChange }: { value: string; onChange: (town: string) => void }) {
+  const lang = useWorklink((s) => s.prefs.lang);
+  return (
+    <div className="scroll-x" role="group" aria-label={t(lang, "areas")}>
+      {["", ...TOWNS].map((town) => (
+        <button
+          key={town || "all"}
+          type="button"
+          aria-pressed={value === town}
+          onClick={() => onChange(town)}
+          className={value === town
+            ? "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-teal bg-teal-soft px-3 text-sm font-semibold text-teal"
+            : "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-card px-3 text-sm font-semibold text-fg"}
+        >
+          {town ? <MapPin className="size-3.5" aria-hidden="true" /> : null}
+          {town || t(lang, "allAreas")}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ReportScamLink() {
+  const lang = useWorklink((s) => s.prefs.lang);
+  const sheet = useSheet();
+  return (
+    <Button variant="link" className="text-danger" onClick={() => sheet.openFlag("general", "", "")}>
+      {t(lang, "reportScam")}
+    </Button>
+  );
 }

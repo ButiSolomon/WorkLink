@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { clearDocs, writeDocs } from "./docs";
 import { day, employerBy, uid } from "./format";
+import { demoQuotes } from "./local";
 import { seed } from "./seed";
 import type {
   Alerts,
@@ -13,6 +14,12 @@ import type {
   Education,
   Experience,
   Filters,
+  FlagKind,
+  FlagReason,
+  Need,
+  NeedWhen,
+  Photo,
+  TradeKind,
   Job,
   Me,
   MyTrade,
@@ -50,6 +57,19 @@ export type JobInput = {
   reqs: string;
   tier: "starter" | "featured";
 };
+
+export type NeedInput = {
+  name: string;
+  phone: string;
+  kind: TradeKind;
+  town: string;
+  when: NeedWhen;
+  details: string;
+};
+
+// Photos and a voice note live in the phone's own storage in this demo, so cap them.
+export const MEDIA_LIMIT = 1_500_000;
+export const MAX_PHOTOS = 6;
 
 type Actions = {
   setRole: (role: Role) => void;
@@ -94,7 +114,26 @@ type Actions = {
   setListed: (on: boolean) => void;
   markInboxRead: () => void;
   reset: () => void;
+  postNeed: (input: NeedInput) => string;
+  addDemoQuotes: (needId: string) => number;
+  quoteNeed: (needId: string, amount: number, note: string) => void;
+  pickQuote: (needId: string, quoteId: string) => void;
+  closeNeed: (needId: string) => void;
+  addReview: (tradeId: string, stars: number, text: string) => void;
+  addPhoto: (photo: Omit<Photo, "id">) => "ok" | "full" | "big";
+  removePhoto: (id: string) => void;
+  setVoice: (voice: string, secs: number) => "ok" | "big";
+  setWaRequests: (on: boolean) => void;
+  toggleInterest: (courseId: string) => boolean;
+  flag: (kind: FlagKind, refId: string, label: string, reason: FlagReason, details: string) => void;
+  dismissFlag: (id: string) => void;
+  actOnFlag: (id: string) => void;
+  verifyTrade: (id: string) => void;
 };
+
+function mediaSize(photos: Photo[], voice: string) {
+  return photos.reduce((sum, p) => sum + (p.src?.length ?? 0), 0) + voice.length;
+}
 
 export type Store = Data & Actions;
 
@@ -103,7 +142,13 @@ const safeStorage: StateStorage = {
   getItem: (name) => (typeof window === "undefined" ? (memory.get(name) ?? null) : localStorage.getItem(name)),
   setItem: (name, value) => {
     if (typeof window === "undefined") memory.set(name, value);
-    else localStorage.setItem(name, value);
+    else {
+      try {
+        localStorage.setItem(name, value);
+      } catch {
+        /* phone storage full: keep working in memory for this visit */
+      }
+    }
   },
   removeItem: (name) => {
     if (typeof window === "undefined") memory.delete(name);
@@ -402,6 +447,107 @@ export const useWorklink = create<Store>()(
         }
         set(seed());
       },
+      postNeed: (input) => {
+        const s = get();
+        const id = uid("nd");
+        const need: Need = {
+          id,
+          mine: true,
+          name: input.name.trim() || s.me.name,
+          phone: input.phone.trim() || s.me.phone,
+          kind: input.kind,
+          town: input.town,
+          when: input.when,
+          details: input.details.trim(),
+          at: new Date().toISOString(),
+          status: "open",
+          quotes: [],
+        };
+        set({ needs: [need, ...s.needs], notes: [note("admin", `New request: ${input.kind} in ${input.town}`), ...s.notes] });
+        return id;
+      },
+      addDemoQuotes: (needId) => {
+        const s = get();
+        const need = s.needs.find((n) => n.id === needId);
+        if (!need || need.status !== "open") return 0;
+        const quotes = demoQuotes(need, s.trades, new Date().toISOString());
+        if (!quotes.length) return 0;
+        set({
+          needs: s.needs.map((n) => (n.id === needId ? { ...n, quotes: [...n.quotes, ...quotes] } : n)),
+          notes: [
+            note("me", `${quotes.length} quote${quotes.length === 1 ? "" : "s"} for your request: ${quotes.map((q) => `${q.name} R${q.amount}`).join(", ")}.`),
+            ...s.notes,
+          ],
+        });
+        return quotes.length;
+      },
+      quoteNeed: (needId, amount, text) => {
+        const s = get();
+        const need = s.needs.find((n) => n.id === needId);
+        if (!need) return;
+        const quote = { id: uid("q"), tradeId: "me", name: s.myTrade.name, amount, note: text.trim(), at: new Date().toISOString() };
+        set({
+          needs: s.needs.map((n) =>
+            n.id === needId ? { ...n, quotes: [...n.quotes.filter((q) => q.tradeId !== "me"), quote] } : n,
+          ),
+          notes: need.mine ? [note("me", `New quote from ${s.myTrade.name}: R${amount}.`), ...s.notes] : s.notes,
+        });
+      },
+      pickQuote: (needId, quoteId) =>
+        set((s) => ({ needs: s.needs.map((n) => (n.id === needId ? { ...n, picked: quoteId } : n)) })),
+      closeNeed: (needId) =>
+        set((s) => ({ needs: s.needs.map((n) => (n.id === needId ? { ...n, status: "done" } : n)) })),
+      addReview: (tradeId, stars, text) => {
+        const s = get();
+        // One review per person per tradesperson: a new one replaces your old one.
+        const review = { id: `rv-me-${tradeId}`, by: `${s.me.name.split(" ")[0]}, ${s.me.town}`, stars, text: text.trim(), at: new Date().toISOString() };
+        set({
+          trades: s.trades.map((tr) =>
+            tr.id === tradeId ? { ...tr, reviews: [review, ...tr.reviews.filter((r) => r.id !== review.id)] } : tr,
+          ),
+        });
+      },
+      addPhoto: (photo) => {
+        const s = get();
+        if (s.myTrade.photos.length >= MAX_PHOTOS) return "full";
+        const next = [...s.myTrade.photos, { id: uid("ph"), ...photo }];
+        if (mediaSize(next, s.myTrade.voice) > MEDIA_LIMIT) return "big";
+        set({ myTrade: { ...s.myTrade, photos: next } });
+        return "ok";
+      },
+      removePhoto: (id) =>
+        set((s) => ({ myTrade: { ...s.myTrade, photos: s.myTrade.photos.filter((p) => p.id !== id) } })),
+      setVoice: (voice, secs) => {
+        const s = get();
+        if (mediaSize(s.myTrade.photos, voice) > MEDIA_LIMIT) return "big";
+        set({ myTrade: { ...s.myTrade, voice, voiceSecs: secs } });
+        return "ok";
+      },
+      setWaRequests: (on) => set((s) => ({ myTrade: { ...s.myTrade, waRequests: on } })),
+      toggleInterest: (courseId) => {
+        const has = get().interested.includes(courseId);
+        set((s) => ({ interested: has ? s.interested.filter((id) => id !== courseId) : [...s.interested, courseId] }));
+        return !has;
+      },
+      flag: (kind, refId, label, reason, details) => {
+        const s = get();
+        set({
+          flags: [{ id: uid("f"), kind, refId, label, reason, details: details.trim(), at: new Date().toISOString(), status: "open" }, ...s.flags],
+          notes: [note("admin", `Scam report: ${label}`), ...s.notes],
+        });
+      },
+      dismissFlag: (id) => set((s) => ({ flags: s.flags.map((f) => (f.id === id ? { ...f, status: "dismissed" } : f)) })),
+      actOnFlag: (id) => {
+        const s = get();
+        const f = s.flags.find((x) => x.id === id);
+        if (!f) return;
+        set({
+          flags: s.flags.map((x) => (x.kind === f.kind && x.refId === f.refId && x.status === "open" ? { ...x, status: "actioned" } : x)),
+          trades: f.kind === "trade" ? s.trades.map((tr) => (tr.id === f.refId ? { ...tr, hidden: true } : tr)) : s.trades,
+          needs: f.kind === "need" ? s.needs.map((n) => (n.id === f.refId ? { ...n, status: "removed" } : n)) : s.needs,
+        });
+      },
+      verifyTrade: (id) => set((s) => ({ trades: s.trades.map((tr) => (tr.id === id ? { ...tr, verified: true } : tr)) })),
     }),
     {
       name: "worklink-demo-v2",
@@ -424,6 +570,9 @@ export const useWorklink = create<Store>()(
         alerts: s.alerts,
         trades: s.trades,
         myTrade: s.myTrade,
+        needs: s.needs,
+        interested: s.interested,
+        flags: s.flags,
       }),
       merge: (persisted, current) => {
         const p = persisted as Partial<Data> | undefined;
@@ -437,13 +586,20 @@ export const useWorklink = create<Store>()(
           saved: p.saved ?? [],
           notes: p.notes ?? [],
           apps: p.apps ?? [],
-          trades: p.trades?.length ? p.trades.map((tr) => ({ ...tr, plan: "listed" as const })) : current.trades,
+          // Saves from before photos and reviews existed get the new demo tradespeople.
+          trades: p.trades?.length && p.trades.every((tr) => Array.isArray(tr.reviews))
+            ? p.trades.map((tr) => ({ ...tr, plan: "listed" as const }))
+            : current.trades,
           myTrade: p.myTrade?.name
-            ? { ...p.myTrade, plan: p.myTrade.plan === "none" ? "none" : "listed" }
+            ? { ...current.myTrade, ...p.myTrade, plan: p.myTrade.plan === "none" ? "none" : "listed" }
             : current.myTrade,
+          needs: p.needs ?? current.needs,
+          courses: current.courses,
+          interested: p.interested ?? [],
+          flags: p.flags ?? current.flags,
           docs: current.docs,
           filters: current.filters,
-          tab: { ...current.tab, ...p.tab, worker: "listing" },
+          tab: { ...current.tab, ...p.tab },
         };
       },
     },

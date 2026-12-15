@@ -49,6 +49,47 @@ export function ReviewView() {
   );
 }
 
+const FLAG_LABEL = {
+  deposit: "Asked for money before work or to get a job",
+  fake: "Fake person, photos or business",
+  unsafe: "Rude, unsafe or did not show up",
+  other: "Something else",
+} as const;
+
+const FLAG_ACTION = { trade: "Hide this tradesperson", need: "Remove this request", general: "Mark as handled" } as const;
+const FLAG_KIND = { trade: "Tradesperson", need: "Request", general: "Phone call, message or other" } as const;
+
+function FlagReports() {
+  const flags = useWorklink((s) => s.flags);
+  const dismissFlag = useWorklink((s) => s.dismissFlag);
+  const actOnFlag = useWorklink((s) => s.actOnFlag);
+  const open = flags.filter((f) => f.status === "open");
+  return (
+    <>
+      <h2 className="font-display text-2xl font-extrabold">Other scam reports</h2>
+      <p className="text-muted">About tradespeople, "I need someone" requests, or calls and messages outside the app. Warn the community about repeat numbers.</p>
+      <div className="grid gap-3">
+        {open.length ? open.map((f) => (
+          <Card key={f.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold">{f.label}</h3>
+                <p className="text-sm text-muted">{FLAG_KIND[f.kind]} · {when(f.at)}</p>
+              </div>
+              <Chip tone={f.reason === "deposit" ? "danger" : "amber"}>{f.reason === "deposit" ? "Money" : "Check"}</Chip>
+            </div>
+            <p className="text-sm"><strong>{FLAG_LABEL[f.reason]}</strong>{f.details ? <span className="block">"{f.details}"</span> : null}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="danger" size="sm" onClick={() => { actOnFlag(f.id); toast("Done"); }}>{FLAG_ACTION[f.kind]}</Button>
+              {f.kind !== "general" ? <Button variant="plain" size="sm" onClick={() => { dismissFlag(f.id); toast("Report dismissed"); }}>Dismiss</Button> : null}
+            </div>
+          </Card>
+        )) : <Card><p className="py-6 text-center text-muted">No open reports.</p></Card>}
+      </div>
+    </>
+  );
+}
+
 export function ReportsView() {
   const data = useWorklink();
   const removeReported = useWorklink((s) => s.removeReported);
@@ -57,7 +98,8 @@ export function ReportsView() {
   const jobIds = [...new Set(open.map((r) => r.jobId))];
   return (
     <Page>
-      <h1 className="font-display text-3xl font-extrabold">Reported jobs</h1>
+      <h1 className="font-display text-3xl font-extrabold">Scam reports</h1>
+      <h2 className="font-display text-2xl font-extrabold">Jobs</h2>
       <p className="text-muted">Job seekers flag jobs that look like scams. Remove anything that asks for money.</p>
       <div className="grid gap-3">
         {jobIds.length ? jobIds.map((id) => {
@@ -89,6 +131,7 @@ export function ReportsView() {
           );
         }) : <Card><p className="py-6 text-center text-muted">No open reports.</p></Card>}
       </div>
+      <FlagReports />
     </Page>
   );
 }
@@ -96,6 +139,8 @@ export function ReportsView() {
 export function VerifyView() {
   const employers = useWorklink((s) => s.employers);
   const verifyEmployer = useWorklink((s) => s.verifyEmployer);
+  const trades = useWorklink((s) => s.trades);
+  const verifyTrade = useWorklink((s) => s.verifyTrade);
   return (
     <Page>
       <h1 className="font-display text-3xl font-extrabold">Employers</h1>
@@ -114,6 +159,24 @@ export function VerifyView() {
                 <p className="text-sm text-muted">Check CIPC registration and phone the contact person before verifying.</p>
                 <div><Button size="sm" onClick={() => { verifyEmployer(employer.id); toast(`${employer.name} verified`); }}>Mark as verified</Button></div>
               </>
+            )}
+          </Card>
+        ))}
+      </div>
+      <h2 className="font-display text-2xl font-extrabold">Tradespeople</h2>
+      <p className="text-muted">"ID checked" means you saw their ID in person or on a video call and phoned one past customer. Listing stays free.</p>
+      <div className="grid gap-3">
+        {trades.filter((tr) => !tr.hidden).map((tr) => (
+          <Card key={tr.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-semibold">{tr.name}</h3>
+                <p className="text-sm text-muted">{tr.trade} · {tr.town} · {tr.reviews.length} review{tr.reviews.length === 1 ? "" : "s"}</p>
+              </div>
+              <Chip tone={tr.verified ? "teal" : "amber"}>{tr.verified ? "ID checked" : "Not checked"}</Chip>
+            </div>
+            {tr.verified ? null : (
+              <div><Button size="sm" onClick={() => { verifyTrade(tr.id); toast(`${tr.name}: ID checked`); }}>Mark ID as checked</Button></div>
             )}
           </Card>
         ))}
@@ -152,7 +215,12 @@ export function OverviewView() {
       <div className="grid grid-cols-3 gap-2">
         <Stat n={data.reports.length} label="Scam reports" />
         <Stat n={data.reports.filter((r) => r.status === "removed").length} label="Jobs removed" />
-        <Stat n={data.reports.filter((r) => r.status === "open").length} label="Open reports" />
+        <Stat n={data.reports.filter((r) => r.status === "open").length + data.flags.filter((f) => f.status === "open").length} label="Open reports" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat n={data.trades.filter((tr) => !tr.hidden).length} label="Tradespeople listed (free)" />
+        <Stat n={data.needs.filter((n) => n.status === "open").length} label="Open requests" />
+        <Stat n={data.needs.reduce((sum, n) => sum + n.quotes.length, 0)} label="Quotes sent" />
       </div>
       <Card>
         <h2 className="font-display text-xl font-extrabold">Live jobs by town</h2>

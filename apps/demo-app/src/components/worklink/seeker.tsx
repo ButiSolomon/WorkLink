@@ -23,7 +23,7 @@ import { statusLabel, t, typeLabel } from "@/lib/worklink/i18n";
 import { downloadCvPdf } from "@/lib/worklink/pdf";
 import { useWorklink } from "@/lib/worklink/store";
 import type { Job, SortKey } from "@/lib/worklink/types";
-import { Card, Chip, CvPaper, DocGrid, fieldClass, Field, JobCard, openWhatsApp, Page, ShieldNote, copyText } from "./bits";
+import { AreaChips, Card, Chip, CvPaper, DocGrid, fieldClass, Field, JobCard, openWhatsApp, Page, ShieldNote, WhatsAppIcon, copyText } from "./bits";
 import { useSheet } from "./sheet-context";
 import { HireBoard } from "./trades";
 
@@ -71,6 +71,7 @@ export function JobsView() {
   const mineCount = data.apps.filter((a) => a.applicantId === "me" && a.status !== "withdrawn").length;
   const first = me.name.split(" ")[0] ?? me.name;
   const [board, setBoard] = useState<"jobs" | "hire">("jobs");
+  const sheet = useSheet();
 
   return (
     <>
@@ -96,7 +97,7 @@ export function JobsView() {
         {board === "hire" ? <HireBoard /> : (
         <>
         <form
-          className="search-grid rounded-2xl bg-card p-2 shadow-card"
+          className="grid gap-2 rounded-2xl bg-card p-2 shadow-card sm:grid-cols-[minmax(0,1fr)_12rem]"
           role="search"
           onSubmit={(e) => e.preventDefault()}
         >
@@ -107,12 +108,6 @@ export function JobsView() {
             placeholder={t(lang, "searchPh")}
             onChange={(e) => setFilters({ q: e.target.value })}
           />
-          <select className={fieldClass} aria-label={t(lang, "town")} value={filters.town} onChange={(e) => setFilters({ town: e.target.value })}>
-            <option value="">{t(lang, "allTowns")}</option>
-            {TOWNS.map((town) => (
-              <option key={town}>{town}</option>
-            ))}
-          </select>
           <select className={fieldClass} aria-label={t(lang, "allTypes")} value={filters.type} onChange={(e) => setFilters({ type: e.target.value })}>
             <option value="">{t(lang, "allTypes")}</option>
             {JOB_TYPES.map((type) => (
@@ -120,6 +115,7 @@ export function JobsView() {
             ))}
           </select>
         </form>
+        <AreaChips value={filters.town} onChange={(town) => setFilters({ town })} />
         <div className="scroll-x">
           <FilterChip pressed={!filters.cat} onClick={() => setFilters({ cat: "" })}>{t(lang, "allCats")}</FilterChip>
           {CATS.map((cat) => (
@@ -162,7 +158,10 @@ export function JobsView() {
           <Card className="border border-teal">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="font-semibold">{t(lang, "forYou", { n: alertCount })}</p>
-              <Button size="sm" onClick={() => setFilters({ alertsOnly: true, town: "", cat: "" })}>{t(lang, "showMatches")}</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => setFilters({ alertsOnly: true, town: "", cat: "" })}>{t(lang, "showMatches")}</Button>
+                <Button size="sm" variant="wa" onClick={() => sheet.openWa()}><WhatsAppIcon className="size-4" /> WhatsApp</Button>
+              </div>
             </div>
           </Card>
         ) : null}
@@ -518,6 +517,7 @@ export function ProfileView() {
   const setConsent = useWorklink((s) => s.setConsent);
   const setAlerts = useWorklink((s) => s.setAlerts);
   const requestDeletion = useWorklink((s) => s.requestDeletion);
+  const sheet = useSheet();
   const lang = data.prefs.lang;
   const me = data.me;
   const alerts = data.alerts;
@@ -580,6 +580,16 @@ export function ProfileView() {
           {CATS.map((cat) => (
             <FilterChip key={cat} pressed={alerts.cats.includes(cat)} onClick={() => toggleCat(cat)}>{cat}</FilterChip>
           ))}
+        </div>
+        <div className="grid gap-2 rounded-2xl border border-line p-3">
+          <Check label={t(lang, "waAlertsOn")} checked={me.consents.whatsapp} onChange={(v) => { setConsent("whatsapp", v); toast(t(lang, v ? "choiceOn" : "choiceOff")); }} />
+          <p className="text-sm text-muted">{t(lang, "waAlertsHelp")}</p>
+          {me.consents.whatsapp ? (
+            <Check label={t(lang, "waDaily")} checked={Boolean(alerts.waDaily)} onChange={(v) => setAlerts({ ...alerts, waDaily: v })} />
+          ) : null}
+          <div>
+            <Button variant="wa" size="sm" className="min-h-11" onClick={() => sheet.openWa()}><WhatsAppIcon className="size-4" /> {t(lang, "waPreview")}</Button>
+          </div>
         </div>
       </Card>
       <Card>

@@ -1,8 +1,18 @@
 import type { AppStatus, JobType, Plan, ReportReason, TradeKind } from "./types.ts";
 
-export const TRADE_KINDS: TradeKind[] = ["plumber", "electrician", "builder", "welder", "painter", "mechanic"];
+export const TRADE_KINDS: TradeKind[] = [
+  "plumber",
+  "electrician",
+  "builder",
+  "cleaner",
+  "gardener",
+  "painter",
+  "welder",
+  "mechanic",
+];
 
-export const TOWNS = ["Standerton", "Sakhile", "Morgenzon", "Thuthukani"] as const;
+// Areas people search by. "Lekwa farms" covers the farms around Standerton.
+export const TOWNS = ["Standerton", "Sakhile", "Morgenzon", "Thuthukani", "Lekwa farms"] as const;
 
 export const JOB_TYPES: JobType[] = [
   "full_time",
