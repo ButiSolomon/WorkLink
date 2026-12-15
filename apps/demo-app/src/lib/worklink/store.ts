@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { clearDocs, writeDocs } from "./docs";
 import { day, employerBy, uid } from "./format";
-import { demoQuotes } from "./local";
+import { demoQuotes, idInfo } from "./local";
 import { seed } from "./seed";
 import type {
   Alerts,
@@ -14,6 +14,7 @@ import type {
   Education,
   Experience,
   Filters,
+  BadgeKey,
   Check,
   FlagKind,
   FlagReason,
@@ -60,6 +61,7 @@ export type JobInput = {
 };
 
 export type NeedInput = {
+  custom?: string;
   name: string;
   phone: string;
   kind: TradeKind;
@@ -73,7 +75,9 @@ export type SignupInput = {
   phone: string;
   idNumber: string;
   selfie: string;
+  idPhoto: string;
   trade: TradeKind;
+  custom: string;
   town: string;
   areas: string[];
   years: number;
@@ -84,7 +88,6 @@ export type SignupInput = {
   consents: { terms: boolean; idCheck: boolean; police: boolean };
 };
 
-export type BadgeKey = "basic" | "id" | "police" | "papers";
 
 // Photos and a voice note live in the phone's own storage in this demo, so cap them.
 export const MEDIA_LIMIT = 1_500_000;
@@ -151,7 +154,15 @@ type Actions = {
   signupTrade: (input: SignupInput) => void;
   sendBadgeDoc: (key: "police" | "papers", data: string, consent: boolean) => "ok" | "big";
   sendRefs: (refs: { name: string; phone: string }[]) => void;
-  setBadge: (tradeId: string, key: BadgeKey, check: Check) => void;
+  setBadge: (tradeId: string, key: BadgeKey, result: "ok" | "rejected", reason: string) => void;
+  setAdminName: (name: string) => void;
+  resendBasic: (selfie: string, idPhoto: string) => void;
+  fillJob: (id: string) => void;
+  deleteJob: (id: string) => void;
+  extendJob: (id: string, days: number) => void;
+  adminRemoveJob: (id: string, reason: string) => void;
+  applyCourse: (courseId: string, motivation: string) => void;
+  withdrawCourse: (id: string) => void;
 };
 
 function mediaSize(photos: Photo[], voice: string, ...docs: string[]) {
@@ -491,6 +502,7 @@ export const useWorklink = create<Store>()(
           name: input.name.trim() || s.me.name,
           phone: input.phone.trim() || s.me.phone,
           kind: input.kind,
+          custom: input.kind === "other" ? input.custom?.trim() : undefined,
           town: input.town,
           when: input.when,
           details: input.details.trim(),
@@ -607,8 +619,12 @@ export const useWorklink = create<Store>()(
             name: input.name.trim(),
             phone: input.phone.trim(),
             idLast4: id.slice(-4),
+            idInfo: idInfo(id),
             selfie: input.selfie,
+            idPhoto: input.idPhoto,
             trade: input.trade,
+            custom: input.trade === "other" ? input.custom.trim() : "",
+            badgeNotes: {},
             town: input.town,
             areas: input.areas,
             years: input.years,
@@ -657,18 +673,92 @@ export const useWorklink = create<Store>()(
           notes: [note("admin", `${s.myTrade.name} asked for the ID checked badge`), ...s.notes],
         });
       },
-      setBadge: (tradeId, key, check) => {
+      setBadge: (tradeId, key, result, reason) => {
         const s = get();
-        const msg = check === "ok" ? `Badge approved: ${BADGE_NAME[key]}.` : `Badge not approved yet: ${BADGE_NAME[key]}. Check your papers and send them again.`;
+        const check: Check = result === "ok" ? "ok" : "none";
+        const record = { by: s.adminName.trim() || "Admin", at: new Date().toISOString(), result, reason: reason.trim() };
+        const msg = result === "ok"
+          ? `Badge approved: ${BADGE_NAME[key]}.`
+          : `Badge not approved: ${BADGE_NAME[key]}. Reason: ${reason.trim()}. Please fix it and send again from My listing.`;
         if (tradeId === "me") {
           set({
-            myTrade: { ...s.myTrade, badges: { ...s.myTrade.badges, [key]: check } },
+            myTrade: {
+              ...s.myTrade,
+              badges: { ...s.myTrade.badges, [key]: check },
+              badgeNotes: { ...s.myTrade.badgeNotes, [key]: record },
+            },
             notes: [note("me", msg), ...s.notes],
           });
           return;
         }
-        set({ trades: s.trades.map((tr) => (tr.id === tradeId ? { ...tr, badges: { ...tr.badges, [key]: check } } : tr)) });
+        set({
+          trades: s.trades.map((tr) =>
+            tr.id === tradeId ? { ...tr, badges: { ...tr.badges, [key]: check }, badgeNotes: { ...tr.badgeNotes, [key]: record } } : tr,
+          ),
+        });
       },
+      setAdminName: (adminName) => set({ adminName }),
+      resendBasic: (selfie, idPhoto) => {
+        const s = get();
+        set({
+          myTrade: { ...s.myTrade, selfie: selfie || s.myTrade.selfie, idPhoto: idPhoto || s.myTrade.idPhoto, badges: { ...s.myTrade.badges, basic: "pending" } },
+          notes: [note("admin", `${s.myTrade.name} sent a new selfie with ID`), ...s.notes],
+        });
+      },
+      fillJob: (id) => {
+        const s = get();
+        const job = s.jobs.find((j) => j.id === id);
+        if (!job) return;
+        set({
+          jobs: s.jobs.map((j) => (j.id === id ? { ...j, status: "filled" } : j)),
+          notes: s.apps.some((a) => a.jobId === id && a.applicantId === "me" && !["withdrawn", "hired", "unsuccessful"].includes(a.status))
+            ? [note("me", `${job.title}: this position has been filled. Keep going, more jobs are coming.`), ...s.notes]
+            : s.notes,
+        });
+      },
+      deleteJob: (id) => {
+        const s = get();
+        const job = s.jobs.find((j) => j.id === id);
+        if (!job) return;
+        set({
+          jobs: s.jobs.map((j) => (j.id === id ? { ...j, status: "deleted" } : j)),
+          saved: s.saved.filter((x) => x !== id),
+          notes: s.apps.some((a) => a.jobId === id && a.applicantId === "me" && a.status !== "withdrawn")
+            ? [note("me", `${job.title}: the employer removed this job.`), ...s.notes]
+            : s.notes,
+        });
+      },
+      extendJob: (id, days) =>
+        set((s) => ({
+          jobs: s.jobs.map((j) => {
+            if (j.id !== id) return j;
+            const base = new Date(`${j.closing}T12:00:00`) > new Date() ? new Date(`${j.closing}T12:00:00`) : new Date();
+            base.setDate(base.getDate() + days);
+            return { ...j, closing: base.toISOString().slice(0, 10), status: j.status === "closed" ? "published" : j.status };
+          }),
+        })),
+      adminRemoveJob: (id, reason) => {
+        const s = get();
+        const job = s.jobs.find((j) => j.id === id);
+        if (!job) return;
+        set({
+          jobs: s.jobs.map((j) => (j.id === id ? { ...j, status: "removed", rejectReason: reason } : j)),
+          notes: [note(job.employerId, `Your job "${job.title}" was removed by Lekwa WorkLink: ${reason}`), ...s.notes],
+        });
+      },
+      applyCourse: (courseId, motivation) => {
+        const s = get();
+        const course = s.courses.find((c) => c.id === courseId);
+        if (!course || s.courseApps.some((a) => a.courseId === courseId && a.status !== "withdrawn")) return;
+        set({
+          courseApps: [{ id: uid("ca"), courseId, motivation: motivation.trim(), at: new Date().toISOString(), status: "submitted" }, ...s.courseApps],
+          interested: s.interested.includes(courseId) ? s.interested : [...s.interested, courseId],
+          me: { ...s.me, consents: { ...s.me.consents, share: true } },
+          notes: [note("me", `Application sent: ${course.title} at ${course.provider}. Free, always.`), ...s.notes],
+        });
+      },
+      withdrawCourse: (id) =>
+        set((s) => ({ courseApps: s.courseApps.map((a) => (a.id === id ? { ...a, status: "withdrawn" } : a)) })),
     }),
     {
       name: "worklink-demo-v2",
@@ -693,6 +783,8 @@ export const useWorklink = create<Store>()(
         myTrade: s.myTrade,
         needs: s.needs,
         interested: s.interested,
+        courseApps: s.courseApps,
+        adminName: s.adminName,
         flags: s.flags,
       }),
       merge: (persisted, current) => {
@@ -717,6 +809,8 @@ export const useWorklink = create<Store>()(
           needs: p.needs ?? current.needs,
           courses: current.courses,
           interested: p.interested ?? [],
+          courseApps: p.courseApps ?? [],
+          adminName: p.adminName ?? "",
           flags: p.flags ?? current.flags,
           docs: current.docs,
           filters: current.filters,

@@ -10,6 +10,7 @@ export const TRADE_KINDS: TradeKind[] = [
   "painter",
   "welder",
   "mechanic",
+  "other",
 ];
 
 // Areas people search by. "Lekwa farms" covers the farms around Standerton.

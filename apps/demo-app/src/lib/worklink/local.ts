@@ -1,4 +1,4 @@
-import type { Badges, Need, Quote, Review, Trade, TradeKind } from "./types.ts";
+import type { Badges, IdInfo, Need, Quote, Review, Trade, TradeKind } from "./types.ts";
 
 // Work done inside people's homes or with children: a police clearance is required before listing.
 export const HOME_KINDS: TradeKind[] = ["cleaner", "gardener", "childminder"];
@@ -12,6 +12,7 @@ export function papersFor(kind: TradeKind): string {
   if (kind === "electrician") return "Wireman's licence (to issue a Certificate of Compliance)";
   if (kind === "plumber") return "PIRB plumber registration card";
   if (kind === "childminder") return "First aid or ECD certificate";
+  if (kind === "other") return "Any certificate for your work (optional)";
   return "Trade certificate or trade test";
 }
 
@@ -27,6 +28,26 @@ export function canShow(tr: Pick<Trade, "badges" | "trade" | "hidden" | "banned"
   if (tr.hidden || tr.banned) return false;
   if (tr.badges.basic !== "ok") return false;
   return !needsPolice(tr.trade) || tr.badges.police === "ok";
+}
+
+// What an ID number says about its holder: birth date, age, sex, citizen. Null if not valid.
+export function idInfo(raw: string, today = new Date()): IdInfo | null {
+  const id = raw.replace(/\s/g, "");
+  if (!validSaId(id)) return null;
+  const yy = Number(id.slice(0, 2));
+  const century = yy > today.getFullYear() % 100 ? 1900 : 2000;
+  const year = century + yy;
+  const mm = Number(id.slice(2, 4));
+  const dd = Number(id.slice(4, 6));
+  let age = today.getFullYear() - year;
+  if (today.getMonth() + 1 < mm || (today.getMonth() + 1 === mm && today.getDate() < dd)) age -= 1;
+  return {
+    dob: `${year}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`,
+    age,
+    sex: Number(id.slice(6, 10)) >= 5000 ? "Male" : "Female",
+    citizen: id[10] === "0",
+    last4: id.slice(-4),
+  };
 }
 
 // South African ID number: 13 digits, valid birth date, Luhn check digit.
@@ -83,6 +104,7 @@ const PRICE: Record<TradeKind, [number, number]> = {
   cleaner: [250, 450],
   gardener: [200, 400],
   childminder: [150, 350],
+  other: [200, 1500],
   painter: [1200, 4000],
   welder: [800, 3000],
   mechanic: [400, 1500],

@@ -160,6 +160,7 @@ function WorklinkApp() {
     openNeed: (trade) => setSheet({ kind: "need", trade }),
     openFlag: (target, refId, label) => setSheet({ kind: "flag", target, refId, label }),
     openWa: (jobId) => setSheet({ kind: "wa", jobId }),
+    openCourse: (id) => setSheet({ kind: "course", id }),
     close: () => setSheet(null),
     go: (next) => {
       const current = useWorklink.getState().role;

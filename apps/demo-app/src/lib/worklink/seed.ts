@@ -140,6 +140,9 @@ export function seed(): Data {
     tr("t12", "Thoko Sibiya", "childminder", "Sakhile", "072 000 0171", "Looks after babies and small children in your home, day or evening. First aid trained.", 12, "oooo",
       ["Play corner"], "Sawubona, I am Thoko. I have looked after children in Sakhile for twelve years. I have first aid training and a police clearance.",
       [rv("t12r1", "Busi, Sakhile", 5, "Our kids love her. Always on time.", 10)]),
+    { ...tr("t13", "Sizwe Mabena", "other", "Standerton", "073 000 0185", "Floor and wall tiling for bathrooms and kitchens. I can also fix loose tiles.", 6, "oo--",
+      ["Bathroom floor", "Kitchen splashback"], "Hello, I am Sizwe, a tiler in Standerton. I tile bathrooms and kitchens and I fix loose tiles.",
+      [rv("t13r1", "Johan, Standerton", 5, "Straight lines, cleaned up after.", 14)]), custom: "Tiler" },
   ];
   const needs: Need[] = [
     {
@@ -226,6 +229,7 @@ export function seed(): Data {
     myTrade: {
       name: "Sam Nkabinde",
       trade: "electrician",
+      custom: "",
       town: "Standerton",
       phone: "082 000 0199",
       about: "House wiring, DB boards and prepaid meter faults in Standerton and Sakhile.",
@@ -238,6 +242,9 @@ export function seed(): Data {
       signedUp: false,
       phoneOk: false,
       idLast4: "",
+      idInfo: null,
+      idPhoto: "",
+      badgeNotes: {},
       areas: ["Standerton", "Sakhile"],
       refs: [],
       selfie: "",
@@ -249,6 +256,8 @@ export function seed(): Data {
     needs,
     courses,
     interested: [],
+    courseApps: [],
+    adminName: "",
     flags: [{
       id: "f1", kind: "general", refId: "", label: "Phone call", reason: "deposit",
       details: "A man phoned saying he can get me a learnership at the mine if I pay R500 first.",

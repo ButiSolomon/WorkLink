@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canShow, demoQuotes, needsFor, sortTrades, stars, trustLevel, validSaId, waLink } from "./local.ts";
+import { idInfo, canShow, demoQuotes, needsFor, sortTrades, stars, trustLevel, validSaId, waLink } from "./local.ts";
 import type { Need, Trade } from "./types.ts";
 
 const trade = (id: string, town: string, verified: boolean, ratings: number[], kind: Trade["trade"] = "plumber"): Trade => ({
@@ -64,4 +64,10 @@ test("South African ID numbers are checked", () => {
   assert.equal(validSaId("8001015009088"), false);
   assert.equal(validSaId("8013015009087"), false);
   assert.equal(validSaId("12345"), false);
+});
+
+test("ID number gives birth date, age, sex and citizenship", () => {
+  const info = idInfo("8001015009087", new Date("2026-12-15T12:00:00"));
+  assert.deepEqual(info, { dob: "1980-01-01", age: 46, sex: "Male", citizen: true, last4: "9087" });
+  assert.equal(idInfo("8001015009088"), null);
 });

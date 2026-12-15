@@ -1,12 +1,12 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PLANS, REPORT_REASONS, TOWNS, scamHits } from "@/lib/worklink/constants";
 import { employerBy, isOpen, rand, when } from "@/lib/worklink/format";
 import { papersFor } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
-import type { Badges, TradeKind } from "@/lib/worklink/types";
-import { Card, Chip, Page, Stat } from "./bits";
+import type { BadgeKey, BadgeNote, Badges, IdInfo, TradeKind } from "@/lib/worklink/types";
+import { Card, Chip, fieldClass, Page, Stat } from "./bits";
 import { useSheet } from "./sheet-context";
 
 const TownChart = lazy(() => import("./town-chart").then((m) => ({ default: m.TownChart })));
@@ -47,7 +47,45 @@ export function ReviewView() {
           );
         }) : <Card><p className="py-6 text-center text-muted">All caught up. No jobs waiting.</p></Card>}
       </div>
+      <LiveJobs />
     </Page>
+  );
+}
+
+const REMOVE_REASONS = ["The job is already filled", "The job is no longer available", "Fake or misleading job", "Asks job seekers for money", "Breaks the posting rules"];
+
+// Admin can take down any live job, with a reason the employer sees.
+function LiveJobs() {
+  const jobs = useWorklink((s) => s.jobs);
+  const employers = useWorklink((s) => s.employers);
+  const adminRemoveJob = useWorklink((s) => s.adminRemoveJob);
+  const [picking, setPicking] = useState("");
+  const [reason, setReason] = useState(REMOVE_REASONS[0]!);
+  const live = jobs.filter(isOpen);
+  return (
+    <>
+      <h2 className="font-display text-2xl font-extrabold">Live jobs ({live.length})</h2>
+      <p className="text-muted">Jobs leave the list by themselves when the closing date passes, or when the employer marks them filled. Remove one here if it should go now.</p>
+      <div className="grid gap-2">
+        {live.map((job) => (
+          <div key={job.id} className="grid gap-2 rounded-xl bg-card p-3 text-sm shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span><b>{job.title}</b> <span className="text-muted">· {employerBy(employers, job.employerId).name} · closes {job.closing}</span></span>
+              {picking !== job.id ? <Button variant="danger" size="sm" onClick={() => { setPicking(job.id); setReason(REMOVE_REASONS[0]!); }}>Remove</Button> : null}
+            </div>
+            {picking === job.id ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <select className={`${fieldClass} w-auto`} aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>
+                  {REMOVE_REASONS.map((r) => <option key={r}>{r}</option>)}
+                </select>
+                <Button variant="danger" size="sm" className="min-h-11" onClick={() => { adminRemoveJob(job.id, reason); setPicking(""); toast("Job removed. The employer was told why."); }}>Remove now</Button>
+                <Button variant="plain" size="sm" className="min-h-11" onClick={() => setPicking("")}>Cancel</Button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -252,78 +290,204 @@ const BADGE_TITLE = {
   papers: "Qualified: trade papers",
 } as const;
 
-const BADGE_STEPS = {
-  basic: "Check the face in the selfie matches the ID photo, and the ID is not blocked. At launch you can do this on a WhatsApp video call.",
-  id: "Run the ID number through the verification company (only with their consent), then phone both references.",
-  police: "Check the certificate is real, recent (under 6 months) and in their name. This is special personal information under POPIA: never share it.",
-  papers: "Check the papers are in their name and still valid.",
-} as const;
+const short = (k: BadgeKey) => BADGE_TITLE[k].split(":")[0]!;
 
-type Row = { id: string; name: string; trade: TradeKind; town: string; badges: Badges; refs?: { name: string; phone: string }[]; selfie?: string; idLast4?: string; police?: string; papers?: string };
+// What the checker must confirm before the Approve button works.
+const CHECKLIST: Record<BadgeKey, string[]> = {
+  basic: ["The face in the selfie matches the ID photo", "The ID photo shows the same ID number, name and birth date", "The person looks 18 or older and the ID is not blocked"],
+  id: ["Home Affairs check: name and ID number match", "Reference 1 phoned: confirms they know the person's work", "Reference 2 phoned: confirms they know the person's work"],
+  police: ["Certificate is in this person's name and ID number", "Issued in the last 6 months", "No record that affects work in people's homes"],
+  papers: ["Papers are in this person's name", "Papers are still valid (not expired)", "Number checked with whoever issued it (e.g. PIRB or Dept of Labour)"],
+};
+
+const REJECT_REASONS: Record<BadgeKey, string[]> = {
+  basic: ["Selfie is not clear", "Face does not match the ID photo", "ID photo is not clear or is cut off", "Under 18"],
+  id: ["Home Affairs details do not match", "Could not reach the references", "References did not confirm"],
+  police: ["Certificate is not clear", "Certificate is older than 6 months", "Name or ID does not match", "Has a record that affects home work"],
+  papers: ["Papers are not clear", "Papers expired", "Could not confirm the number", "Name does not match"],
+};
+
+type Row = {
+  id: string; name: string; trade: TradeKind; custom?: string; town: string; phone: string; badges: Badges; notes: Partial<Record<BadgeKey, BadgeNote>>;
+  refs?: { name: string; phone: string }[]; selfie?: string; idPhoto?: string; info?: IdInfo | null; police?: string; papers?: string; phoneOk?: boolean;
+};
 
 function Proof({ src, label }: { src?: string; label: string }) {
-  if (!src) return <p className="text-xs text-muted">Demo: no {label} stored for this sample person.</p>;
-  if (src.startsWith("data:application/pdf")) return <p className="text-sm font-semibold">PDF {label} received</p>;
-  return <img src={src} alt={label} className="max-h-48 w-auto rounded-xl border border-line object-contain" />;
+  if (!src) {
+    return (
+      <div className="grid aspect-[4/3] place-items-center rounded-xl border border-dashed border-line bg-bg p-2 text-center text-xs text-muted">
+        {label}<br />Sample person: no photo in the demo
+      </div>
+    );
+  }
+  if (src.startsWith("data:application/pdf")) {
+    return <div className="grid aspect-[4/3] place-items-center rounded-xl border border-line bg-bg text-sm font-bold">PDF: {label}</div>;
+  }
+  return (
+    <figure className="m-0 grid gap-1">
+      <img src={src} alt={label} className="aspect-[4/3] w-full rounded-xl border border-line bg-bg object-contain" />
+      <figcaption className="text-xs text-muted">{label}</figcaption>
+    </figure>
+  );
 }
 
-// Admin screen to check and approve tradespeople's badges.
+function BadgeReview({ row, k }: { row: Row; k: BadgeKey }) {
+  const setBadge = useWorklink((s) => s.setBadge);
+  const adminName = useWorklink((s) => s.adminName);
+  const [ticks, setTicks] = useState<boolean[]>(CHECKLIST[k].map(() => false));
+  const [reason, setReason] = useState("");
+  const [other, setOther] = useState("");
+  const [ha, setHa] = useState<"" | "running" | "match">("");
+  const allTicked = ticks.every(Boolean);
+  const named = adminName.trim().length > 1;
+  const why = reason === "other" ? other.trim() : reason;
+
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">{row.name}</h3>
+          <p className="text-sm text-muted">{row.trade === "other" && row.custom ? row.custom : row.trade} · {row.town} · {row.phone}</p>
+        </div>
+        <Chip tone={k === "police" ? "navy" : "teal"}>{short(k)}</Chip>
+      </div>
+
+      {k === "basic" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Proof src={row.idPhoto} label="ID photo" />
+            <Proof src={row.selfie} label="Selfie with ID" />
+          </div>
+          <ul className="grid gap-1 rounded-xl bg-bg p-3 text-sm">
+            <li>{row.phoneOk === false ? "✗ Phone not confirmed" : "✓ Phone confirmed by SMS code"}</li>
+            {row.info ? (
+              <>
+                <li>✓ ID number ending {row.info.last4} is a valid SA ID number</li>
+                <li>Born {row.info.dob} (age {row.info.age}) · {row.info.sex} · {row.info.citizen ? "SA citizen" : "Permanent resident"}</li>
+                <li>{row.info.age >= 18 ? "✓ 18 or older" : "✗ Under 18"} · ✓ Not on the blocked ID list</li>
+              </>
+            ) : <li className="text-muted">Sample person: ID details not stored in the demo</li>}
+          </ul>
+        </>
+      ) : null}
+
+      {k === "id" ? (
+        <div className="grid gap-2 rounded-xl bg-bg p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="plain" className="min-h-11" disabled={ha !== ""} onClick={() => { setHa("running"); window.setTimeout(() => setHa("match"), 1200); }}>
+              {ha === "running" ? "Checking…" : "Run Home Affairs check"}
+            </Button>
+            {ha === "match" ? <b className="text-teal">✓ Match: name, ID number and birth date agree (simulated)</b> : null}
+          </div>
+          <p className="text-xs text-muted">In the real app this goes through a paid verification company, only with the person's written consent.</p>
+          {row.refs?.length ? (
+            <ul className="grid gap-1">{row.refs.map((r) => <li key={r.phone}>Reference: <b>{r.name}</b> · <a className="text-teal underline" href={`tel:${r.phone.replace(/\s/g, "")}`}>{r.phone}</a></li>)}</ul>
+          ) : <p className="text-muted">Sample person: references not stored in the demo</p>}
+        </div>
+      ) : null}
+
+      {k === "police" ? (
+        <>
+          <Proof src={row.police} label="Police clearance certificate" />
+          <p className="rounded-xl bg-amber-soft px-3 py-2 text-xs">Special personal information under POPIA. Look at it here only. Never download, forward or share it.</p>
+        </>
+      ) : null}
+
+      {k === "papers" ? (
+        <>
+          <p className="text-sm">Expect: <b>{papersFor(row.trade)}</b></p>
+          <Proof src={row.papers} label="Trade papers" />
+        </>
+      ) : null}
+
+      <fieldset className="grid gap-1">
+        <legend className="mb-1 text-sm font-semibold">Before you approve, confirm:</legend>
+        {CHECKLIST[k].map((item, i) => (
+          <label key={item} className="flex min-h-11 items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 shrink-0 accent-teal"
+              checked={ticks[i]}
+              disabled={k === "id" && i === 0 && ha !== "match"}
+              onChange={(e) => setTicks(ticks.map((v, j) => (j === i ? e.target.checked : v)))}
+            />
+            <span>{item}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div className="grid gap-2 rounded-xl border border-line p-3">
+        <label className="grid gap-1 text-sm font-semibold">
+          <span>If not approved, why? (the person sees this)</span>
+          <select className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">Choose a reason</option>
+            {REJECT_REASONS[k].map((r) => <option key={r}>{r}</option>)}
+            <option value="other">Something else…</option>
+          </select>
+        </label>
+        {reason === "other" ? <input className={fieldClass} value={other} maxLength={140} placeholder="Explain briefly" aria-label="Reason" onChange={(e) => setOther(e.target.value)} /> : null}
+      </div>
+
+      {!named ? <p className="text-sm text-amber">Type your name at the top first, so the record shows who checked.</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!allTicked || !named} onClick={() => { setBadge(row.id, k, "ok", ""); toast(`${row.name}: ${short(k)} approved`); }}>Approve</Button>
+        <Button variant="danger" disabled={!why || !named} onClick={() => { setBadge(row.id, k, "rejected", why); toast(`Sent back to ${row.name}: ${why}`); }}>Reject with reason</Button>
+      </div>
+    </Card>
+  );
+}
+
+// Admin screen to check and approve tradespeople's badges, one item at a time.
 export function BadgesView() {
   const data = useWorklink();
-  const setBadge = useWorklink((s) => s.setBadge);
+  const setAdminName = useWorklink((s) => s.setAdminName);
   const mt = data.myTrade;
   const rows: Row[] = [
-    ...(mt.signedUp ? [{ id: "me", name: mt.name, trade: mt.trade, town: mt.town, badges: mt.badges, refs: mt.refs, selfie: mt.selfie, idLast4: mt.idLast4, police: mt.policeDoc, papers: mt.papersDoc }] : []),
-    ...data.trades.filter((tr) => !tr.banned).map((tr) => ({ id: tr.id, name: tr.name, trade: tr.trade, town: tr.town, badges: tr.badges })),
+    ...(mt.signedUp ? [{
+      id: "me", name: mt.name, trade: mt.trade, custom: mt.custom, town: mt.town, phone: mt.phone, badges: mt.badges, notes: mt.badgeNotes,
+      refs: mt.refs, selfie: mt.selfie, idPhoto: mt.idPhoto, info: mt.idInfo, police: mt.policeDoc, papers: mt.papersDoc, phoneOk: mt.phoneOk,
+    }] : []),
+    ...data.trades.filter((tr) => !tr.banned).map((tr) => ({
+      id: tr.id, name: tr.name, trade: tr.trade, custom: tr.custom, town: tr.town, phone: tr.phone, badges: tr.badges, notes: tr.badgeNotes ?? {},
+    })),
   ];
   const keys = ["basic", "id", "police", "papers"] as const;
   const pending = rows.flatMap((r) => keys.filter((k) => r.badges[k] === "pending").map((k) => ({ r, k })));
   return (
     <Page>
       <h1 className="font-display text-3xl font-extrabold">Badges to check</h1>
-      <p className="text-muted">Tradespeople go live once Basic is approved. Cleaners, gardeners and childminders also need Police cleared. Badges are free.</p>
+      <p className="text-muted">Nothing is approved automatically. Look at each item, tick what you confirmed, then approve or send it back with a reason. Badges are free.</p>
+      <Card>
+        <label className="grid gap-1 text-sm font-semibold">
+          <span>Your name (saved as "Checked by")</span>
+          <input className={fieldClass} value={data.adminName} placeholder="e.g. Buti" onChange={(e) => setAdminName(e.target.value)} />
+        </label>
+      </Card>
+      <p className="text-sm font-semibold">{pending.length} waiting</p>
       <div className="grid gap-3">
-        {pending.length ? pending.map(({ r, k }) => (
-          <Card key={`${r.id}-${k}`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="font-display text-lg font-semibold">{r.name}</h3>
-                <p className="text-sm text-muted">{r.trade} · {r.town}</p>
-              </div>
-              <Chip tone={k === "police" ? "navy" : "teal"}>{BADGE_TITLE[k].split(":")[0]}</Chip>
-            </div>
-            <p className="text-sm font-semibold">{BADGE_TITLE[k]}</p>
-            <p className="text-sm text-muted">{BADGE_STEPS[k]}</p>
-            {k === "basic" ? (
-              <>
-                <p className="text-sm">Phone confirmed by code{r.idLast4 ? ` · ID number ending ${r.idLast4}` : ""}</p>
-                <Proof src={r.selfie} label="selfie with ID" />
-              </>
-            ) : null}
-            {k === "id" && r.refs?.length ? (
-              <ul className="text-sm">{r.refs.map((x) => <li key={x.phone}>{x.name} · {x.phone}</li>)}</ul>
-            ) : null}
-            {k === "police" ? <Proof src={r.police} label="police clearance" /> : null}
-            {k === "papers" ? <><p className="text-sm">Expect: {papersFor(r.trade)}</p><Proof src={r.papers} label="trade papers" /></> : null}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => { setBadge(r.id, k, "ok"); toast(`${r.name}: ${BADGE_TITLE[k].split(":")[0]} approved`); }}>Approve</Button>
-              <Button variant="danger" size="sm" onClick={() => { setBadge(r.id, k, "none"); toast("Sent back. They were told to try again."); }}>Not clear, ask again</Button>
-            </div>
-          </Card>
-        )) : <Card><p className="py-6 text-center text-muted">All caught up. No badges waiting.</p></Card>}
+        {pending.length ? pending.map(({ r, k }) => <BadgeReview key={`${r.id}-${k}`} row={r} k={k} />)
+          : <Card><p className="py-6 text-center text-muted">All caught up. No badges waiting.</p></Card>}
       </div>
       <h2 className="font-display text-2xl font-extrabold">Everyone on the list</h2>
       <div className="grid gap-2">
         {rows.map((r) => (
-          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card p-3 text-sm shadow-card">
-            <span><b>{r.name}</b> <span className="text-muted">· {r.trade} · {r.town}</span></span>
+          <div key={r.id} className="grid gap-2 rounded-xl bg-card p-3 text-sm shadow-card">
+            <span><b>{r.name}</b> <span className="text-muted">· {r.trade === "other" && r.custom ? r.custom : r.trade} · {r.town}</span></span>
             <span className="flex flex-wrap gap-1">
               {keys.map((k) => (
                 <Chip key={k} tone={r.badges[k] === "ok" ? "teal" : r.badges[k] === "pending" ? "amber" : "neutral"}>
-                  {r.badges[k] === "ok" ? "✓" : r.badges[k] === "pending" ? "…" : "–"} {BADGE_TITLE[k].split(":")[0]}
+                  {r.badges[k] === "ok" ? "✓" : r.badges[k] === "pending" ? "…" : "–"} {short(k)}
                 </Chip>
               ))}
             </span>
+            {keys.filter((k) => r.notes[k]).map((k) => {
+              const n = r.notes[k]!;
+              return (
+                <span key={k} className="text-xs text-muted">
+                  {short(k)}: {n.result === "ok" ? "approved" : `sent back (${n.reason})`} by {n.by}, {when(n.at)}
+                </span>
+              );
+            })}
           </div>
         ))}
       </div>

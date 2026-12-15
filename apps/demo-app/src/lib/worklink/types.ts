@@ -2,7 +2,7 @@ export type Role = "seeker" | "employer" | "admin" | "worker";
 export type Lang = "en" | "zu" | "st";
 export type ThemeChoice = "system" | "light" | "dark";
 export type JobType = "full_time" | "part_time" | "contract" | "temporary" | "learnership" | "internship";
-export type JobStatus = "published" | "pending_review" | "rejected" | "removed" | "closed";
+export type JobStatus = "published" | "pending_review" | "rejected" | "removed" | "closed" | "filled" | "deleted";
 export type AppStatus =
   | "submitted"
   | "viewed"
@@ -19,6 +19,7 @@ export type TradeKind =
   | "welder"
   | "painter"
   | "mechanic"
+  | "other"
   | "cleaner"
   | "gardener"
   | "childminder";
@@ -60,6 +61,13 @@ export type Check = "none" | "pending" | "ok";
 // police: SAPS police clearance certificate seen (needed for work inside homes)
 // papers: trade papers seen where the law asks for them (wireman's licence, PIRB, trade certificate)
 export type Badges = { basic: Check; id: Check; police: Check; papers: Check };
+export type BadgeKey = keyof Badges;
+
+// Who checked a badge, when, and why it was sent back.
+export type BadgeNote = { by: string; at: string; result: "ok" | "rejected"; reason: string };
+
+// Facts read from the ID number itself. The full number is not kept in this demo.
+export type IdInfo = { dob: string; age: number; sex: "Female" | "Male"; citizen: boolean; last4: string };
 
 export type Trade = {
   id: string;
@@ -71,6 +79,9 @@ export type Trade = {
   years: number;
   plan: Exclude<TradePlan, "none">;
   badges: Badges;
+  badgeNotes?: Partial<Record<BadgeKey, BadgeNote>>;
+  // For trade "other": what they do, in their own words.
+  custom?: string;
   photos: Photo[];
   // Words of a short spoken intro. Demo trades play it with the phone's own voice.
   voiceText: string;
@@ -84,6 +95,7 @@ export type Trade = {
 export type MyTrade = {
   name: string;
   trade: TradeKind;
+  custom: string;
   town: string;
   phone: string;
   about: string;
@@ -98,6 +110,9 @@ export type MyTrade = {
   phoneOk: boolean;
   // Only the last 4 digits are kept on the phone in this demo.
   idLast4: string;
+  idInfo: IdInfo | null;
+  idPhoto: string;
+  badgeNotes: Partial<Record<BadgeKey, BadgeNote>>;
   areas: string[];
   refs: { name: string; phone: string }[];
   selfie: string;
@@ -121,6 +136,7 @@ export type Quote = {
 // "I need someone": a customer asks for a worker, nearby tradespeople reply with a quote.
 export type Need = {
   id: string;
+  custom?: string;
   mine: boolean;
   name: string;
   phone: string;
@@ -149,6 +165,14 @@ export type Course = {
   reqs: string;
   about: string;
   accredited: boolean;
+};
+
+export type CourseApp = {
+  id: string;
+  courseId: string;
+  motivation: string;
+  at: string;
+  status: "submitted" | "viewed" | "accepted" | "unsuccessful" | "withdrawn";
 };
 
 export type FlagKind = "trade" | "need" | "general";
@@ -285,6 +309,8 @@ export type Data = {
   needs: Need[];
   courses: Course[];
   interested: string[];
+  courseApps: CourseApp[];
+  adminName: string;
   flags: Flag[];
   others: Other[];
   myEmployer: string;

@@ -21,6 +21,7 @@ const SAMPLE_ART: Record<TradeKind, string> = {
   painter: "🎨",
   welder: "🔥",
   mechanic: "🔧",
+  other: "🛠️",
 };
 
 export function PhotoTile({ photo, kind, onRemove }: { photo: Photo; kind: TradeKind; onRemove?: () => void }) {

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TOWNS, TRADE_KINDS } from "@/lib/worklink/constants";
 import { readDocFile } from "@/lib/worklink/docs";
 import { t } from "@/lib/worklink/i18n";
-import { needsPolice, papersFor, validSaId } from "@/lib/worklink/local";
+import { idInfo, needsPolice, papersFor } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
 import type { TradeKind } from "@/lib/worklink/types";
 import { Card, fieldClass, Field, Page } from "./bits";
@@ -54,6 +54,8 @@ export function SignupView() {
   const [code, setCode] = useState("");
   const [idNumber, setIdNumber] = useState("");
   const [selfie, setSelfie] = useState(mine.selfie);
+  const [idPhoto, setIdPhoto] = useState(mine.idPhoto);
+  const [custom, setCustom] = useState(mine.custom);
   const [name, setName] = useState(mine.name);
   const [trade, setTrade] = useState<TradeKind>(mine.trade);
   const [town, setTown] = useState(mine.town);
@@ -65,13 +67,14 @@ export function SignupView() {
   const [papersDoc, setPapersDoc] = useState(mine.papersDoc);
   const [consents, setConsents] = useState(mine.consents);
 
-  const idOk = validSaId(idNumber);
+  const info = idInfo(idNumber);
+  const idOk = Boolean(info && info.age >= 18);
   const goodRefs = refs.filter((r) => r.name.trim() && r.phone.replace(/\D/g, "").length >= 9);
   const home = needsPolice(trade);
   const canNext =
     step === 1 ? mine.phoneOk :
-    step === 2 ? idOk && Boolean(selfie) :
-    step === 3 ? Boolean(name.trim() && about.trim() && areas.length) :
+    step === 2 ? idOk && Boolean(selfie) && Boolean(idPhoto) :
+    step === 3 ? Boolean(name.trim() && about.trim() && areas.length && (trade !== "other" || custom.trim())) :
     step === 6 ? consents.terms && (!goodRefs.length || consents.idCheck) && (!policeDoc || consents.police) :
     true;
 
@@ -83,7 +86,7 @@ export function SignupView() {
 
   function finish() {
     signupTrade({
-      name, phone, idNumber, selfie, trade, town, areas, years, about,
+      name, phone, idNumber, selfie, idPhoto, trade, custom, town, areas, years, about,
       refs: goodRefs.length >= 2 ? goodRefs : [],
       policeDoc: consents.police ? policeDoc : "",
       papersDoc,
@@ -145,11 +148,28 @@ export function SignupView() {
             <Field label={t(lang, "suIdNumber")}>
               <input className={fieldClass} inputMode="numeric" maxLength={13} autoComplete="off" value={idNumber} onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, ""))} placeholder="13 digits" />
             </Field>
-            {idNumber.length === 13 && !idOk ? <p className="text-sm text-danger">{t(lang, "suIdBad")}</p> : null}
+            {idNumber.length === 13 && !info ? <p className="text-sm text-danger">{t(lang, "suIdBad")}</p> : null}
+            {info && info.age < 18 ? <p className="text-sm text-danger">{t(lang, "suUnder18")}</p> : null}
+            {info && info.age >= 18 ? (
+              <p className="flex items-center gap-2 text-sm font-semibold text-teal">
+                <Check className="size-4" aria-hidden="true" />
+                {t(lang, "suIdInfo", { dob: info.dob, sex: info.sex, cit: t(lang, info.citizen ? "suCitizen" : "suResident") })}
+              </p>
+            ) : null}
             <p className="text-xs text-muted">{t(lang, "suIdKept")}</p>
-            <div className="flex flex-wrap items-center gap-3">
-              {selfie ? <img src={selfie} alt={t(lang, "suSelfieOk")} className="size-20 rounded-xl object-cover" /> : null}
-              <UploadButton label={t(lang, "suTakeSelfie")} done={Boolean(selfie)} accept="image/*" capture="user" onFile={(f) => void proof(f, setSelfie, false)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid content-start gap-2 rounded-xl border border-line p-3">
+                <b className="text-sm">{t(lang, "suIdPhoto")}</b>
+                <p className="text-xs text-muted">{t(lang, "suIdPhotoHelp")}</p>
+                {idPhoto ? <img src={idPhoto} alt={t(lang, "suIdPhoto")} className="h-24 w-auto justify-self-start rounded-lg object-cover" /> : null}
+                <UploadButton label={t(lang, "suUpload")} done={Boolean(idPhoto)} accept="image/*" capture="environment" onFile={(f) => void proof(f, setIdPhoto, false)} />
+              </div>
+              <div className="grid content-start gap-2 rounded-xl border border-line p-3">
+                <b className="text-sm">{t(lang, "suTakeSelfie")}</b>
+                <p className="text-xs text-muted">{t(lang, "suSelfieHelp")}</p>
+                {selfie ? <img src={selfie} alt={t(lang, "suSelfieOk")} className="h-24 w-auto justify-self-start rounded-lg object-cover" /> : null}
+                <UploadButton label={t(lang, "suTakeSelfie")} done={Boolean(selfie)} accept="image/*" capture="user" onFile={(f) => void proof(f, setSelfie, false)} />
+              </div>
             </div>
           </div>
         ) : null}
@@ -165,6 +185,11 @@ export function SignupView() {
               </Field>
               <Field label={t(lang, "yearsLabel")}><input className={fieldClass} type="number" min={0} max={60} inputMode="numeric" value={years} onChange={(e) => setYears(Math.max(0, Number(e.target.value) || 0))} /></Field>
             </div>
+            {trade === "other" ? (
+              <Field label={t(lang, "otherWhat")}>
+                <input className={fieldClass} value={custom} maxLength={40} placeholder={t(lang, "otherWhatPh")} onChange={(e) => setCustom(e.target.value)} />
+              </Field>
+            ) : null}
             {home ? <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{t(lang, "suHomeNote")}</p> : null}
             <Field label={t(lang, "town")}>
               <select className={fieldClass} value={town} onChange={(e) => { setTown(e.target.value); if (!areas.includes(e.target.value)) setAreas([...areas, e.target.value]); }}>

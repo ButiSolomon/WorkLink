@@ -218,7 +218,7 @@ export function AppsView() {
   const sheet = useSheet();
   const lang = data.prefs.lang;
   const mine = data.apps.filter((a) => a.applicantId === "me");
-  if (!mine.length) {
+  if (!mine.length && !data.courseApps.length) {
     return (
       <Page>
         <h1 className="font-display text-3xl font-extrabold">{t(lang, "appsTitle")}</h1>
@@ -255,6 +255,9 @@ export function AppsView() {
               ))}
             </div>
             <p className="text-xs text-muted">{FLOW.map((s) => statusLabel(lang, s)).join(" → ")}</p>
+            {job.status === "filled" || job.status === "deleted" || job.status === "removed" ? (
+              <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{t(lang, job.status === "filled" ? "filled" : "removedByEmployer")}</p>
+            ) : null}
             {app.interviewAt ? <p className="text-sm font-semibold">{t(lang, "interviewOn", { when: whenInterview(app.interviewAt) })}</p> : null}
             {app.cover ? <p className="text-sm"><span className="font-semibold">{t(lang, "yourMessage")}: </span>{app.cover}</p> : null}
             <details>
@@ -277,7 +280,41 @@ export function AppsView() {
           </Card>
         );
       })}
+      <CourseApps />
     </Page>
+  );
+}
+
+function CourseApps() {
+  const data = useWorklink();
+  const withdrawCourse = useWorklink((s) => s.withdrawCourse);
+  const lang = data.prefs.lang;
+  if (!data.courseApps.length) return null;
+  return (
+    <>
+      <h2 className="font-display text-2xl font-extrabold">{t(lang, "trainingApps")}</h2>
+      {data.courseApps.map((app) => {
+        const course = data.courses.find((c) => c.id === app.courseId);
+        if (!course) return null;
+        return (
+          <Card key={app.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold">{course.title}</h3>
+                <p className="text-sm text-muted">{course.provider} · {when(app.at)}</p>
+              </div>
+              <Chip tone={app.status === "accepted" ? "teal" : app.status === "withdrawn" || app.status === "unsuccessful" ? "danger" : "neutral"}>
+                {t(lang, `courseStatus_${app.status}` as "courseStatus_submitted")}
+              </Chip>
+            </div>
+            {app.motivation ? <p className="text-sm"><span className="font-semibold">{t(lang, "yourMessage")}: </span>{app.motivation}</p> : null}
+            {app.status === "submitted" || app.status === "viewed" ? (
+              <div><Withdraw id={app.id} onWithdraw={(id) => { withdrawCourse(id); toast(t(lang, "withdrawnToast")); }} /></div>
+            ) : null}
+          </Card>
+        );
+      })}
+    </>
   );
 }
 

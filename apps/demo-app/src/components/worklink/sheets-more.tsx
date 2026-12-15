@@ -11,7 +11,7 @@ import { Chip, fieldClass, Field, WhatsAppIcon } from "./bits";
 import { PhotoGrid, StarPicker, StarRow, VoicePlayer } from "./media";
 import { useSheet } from "./sheet-context";
 import { BadgeChips, SafetyTips } from "./badges";
-import { myTradeRow, tradeName } from "./trades";
+import { myTradeRow, tradeName, workName } from "./trades";
 
 function Head({ title, subtitle }: { title: string; subtitle?: string }) {
   const close = useSheet().close;
@@ -37,10 +37,10 @@ export function TradeSheet({ id }: { id: string }) {
   const [text, setText] = useState("");
   if (!row) return null;
   const mine = id === "me";
-  const hello = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${tradeName(lang, row.trade).toLowerCase()} in ${row.town}.`;
+  const hello = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${workName(lang, row).toLowerCase()} in ${row.town}.`;
   return (
     <div className="grid gap-4">
-      <Head title={row.name} subtitle={`${tradeName(lang, row.trade)} · ${row.town} · ${t(lang, "yearsN", { n: row.years })}`} />
+      <Head title={row.name} subtitle={`${workName(lang, row)} · ${row.town} · ${t(lang, "yearsN", { n: row.years })}`} />
       {row.hidden ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t(lang, "hiddenReported")}</p> : null}
       <BadgeChips badges={row.badges} full />
       <StarRow reviews={row.reviews} />
@@ -65,7 +65,7 @@ export function TradeSheet({ id }: { id: string }) {
       </div>
       <a
         className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-xl border border-wa px-4 text-sm font-semibold text-wa"
-        href={`https://wa.me/?text=${encodeURIComponent(`I'm hiring ${row.name} (${tradeName(lang, row.trade)}, ${row.town}, phone ${row.phone}) through Lekwa WorkLink.`)}`}
+        href={`https://wa.me/?text=${encodeURIComponent(`I'm hiring ${row.name} (${workName(lang, row)}, ${row.town}, phone ${row.phone}) through Lekwa WorkLink.`)}`}
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -111,7 +111,7 @@ export function TradeSheet({ id }: { id: string }) {
       ) : null}
       {!mine ? (
         <div>
-          <Button variant="danger" size="sm" onClick={() => sheet.openFlag("trade", row.id, `${row.name}, ${tradeName(lang, row.trade)}, ${row.town}`)}>
+          <Button variant="danger" size="sm" onClick={() => sheet.openFlag("trade", row.id, `${row.name}, ${workName(lang, row)}, ${row.town}`)}>
             {t(lang, "reportScam")}
           </Button>
         </div>
@@ -123,6 +123,7 @@ export function TradeSheet({ id }: { id: string }) {
 const WHENS: NeedWhen[] = ["today", "week", "flexible"];
 
 export function NeedSheet({ trade }: { trade?: TradeKind }) {
+  const [kind, setKind] = useState<TradeKind>(trade ?? "plumber");
   const me = useWorklink((s) => s.me);
   const lang = useWorklink((s) => s.prefs.lang);
   const postNeed = useWorklink((s) => s.postNeed);
@@ -134,7 +135,8 @@ export function NeedSheet({ trade }: { trade?: TradeKind }) {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
         const id = postNeed({
-          kind: String(fd.get("kind")) as TradeKind,
+          kind,
+          custom: String(fd.get("custom") ?? ""),
           town: String(fd.get("town")),
           when: String(fd.get("when") ?? "week") as NeedWhen,
           details: String(fd.get("details") ?? ""),
@@ -154,7 +156,7 @@ export function NeedSheet({ trade }: { trade?: TradeKind }) {
       <p className="text-sm text-muted">{t(lang, "needHelp")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t(lang, "needKind")}>
-          <select className={fieldClass} name="kind" defaultValue={trade ?? "plumber"}>
+          <select className={fieldClass} name="kind" value={kind} onChange={(e) => setKind(e.target.value as TradeKind)}>
             {TRADE_KINDS.map((k) => <option key={k} value={k}>{tradeName(lang, k)}</option>)}
           </select>
         </Field>
@@ -164,6 +166,9 @@ export function NeedSheet({ trade }: { trade?: TradeKind }) {
           </select>
         </Field>
       </div>
+      {kind === "other" ? (
+        <Field label={t(lang, "needKind")}><input className={fieldClass} name="custom" required maxLength={40} placeholder={t(lang, "otherNeedPh")} /></Field>
+      ) : null}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-semibold">{t(lang, "needWhen")}</legend>
         <div className="flex flex-wrap gap-2">
@@ -334,5 +339,51 @@ export function WaSheet({ jobId }: { jobId?: string }) {
       <p className="text-xs text-muted">{t(lang, "waChatNote")}</p>
       {jobId ? null : <Chip tone="teal">{t(lang, "alertsTitle")}: {[...data.alerts.towns, ...data.alerts.cats].join(", ") || "—"}</Chip>}
     </div>
+  );
+}
+
+export function CourseSheet({ id }: { id: string }) {
+  const data = useWorklink();
+  const applyCourse = useWorklink((s) => s.applyCourse);
+  const sheet = useSheet();
+  const lang = data.prefs.lang;
+  const course = data.courses.find((c) => c.id === id);
+  const [text, setText] = useState("");
+  const [share, setShare] = useState(data.me.consents.share);
+  if (!course) return null;
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!share) return;
+        applyCourse(id, text);
+        sheet.close();
+        toast(t(lang, "courseApplied"));
+      }}
+    >
+      <Head title={t(lang, "applyCourseTitle", { t: course.title })} subtitle={`${course.provider} · ${course.town}`} />
+      <p className="text-sm text-muted">{t(lang, "applyCourseHelp", { p: course.provider })}</p>
+      <p className="rounded-xl bg-bg p-3 text-sm"><b>{t(lang, "needs")}:</b> {course.reqs}</p>
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-bg p-3">
+        <div>
+          <h3 className="font-display text-lg font-semibold">{t(lang, "yourCv")}</h3>
+          <p className="text-sm text-muted">{data.me.name} · {data.me.qual}</p>
+        </div>
+        <Button variant="link" onClick={() => sheet.go("cv")}>{t(lang, "editCv")}</Button>
+      </div>
+      <Field label={t(lang, "motivation")}>
+        <textarea className={`${fieldClass} min-h-24`} maxLength={500} placeholder={t(lang, "motivationPh")} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <label className="flex min-h-11 items-start gap-3 text-sm font-normal">
+        <input type="checkbox" className="mt-0.5 size-5 accent-teal" checked={share} onChange={(e) => setShare(e.target.checked)} required />
+        <span>{t(lang, "shareOk")}</span>
+      </label>
+      <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{t(lang, "learnNever")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit">{t(lang, "send")}</Button>
+        <Button variant="plain" onClick={sheet.close}>{t(lang, "cancel")}</Button>
+      </div>
+    </form>
   );
 }

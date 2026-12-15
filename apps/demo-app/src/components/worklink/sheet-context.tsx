@@ -13,7 +13,8 @@ export type SheetState =
   | { kind: "trade"; id: string }
   | { kind: "need"; trade?: TradeKind }
   | { kind: "flag"; target: FlagKind; refId: string; label: string }
-  | { kind: "wa"; jobId?: string };
+  | { kind: "wa"; jobId?: string }
+  | { kind: "course"; id: string };
 
 export type SheetApi = {
   openJob: (id: string) => void;
@@ -29,6 +30,7 @@ export type SheetApi = {
   openFlag: (target: FlagKind, refId: string, label: string) => void;
   // WhatsApp preview: alerts for the person, or one job when jobId is given.
   openWa: (jobId?: string) => void;
+  openCourse: (id: string) => void;
   close: () => void;
   go: (tab: TabId) => void;
 };

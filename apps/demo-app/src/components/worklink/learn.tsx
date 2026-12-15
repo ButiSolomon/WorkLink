@@ -1,4 +1,4 @@
-import { GraduationCap } from "lucide-react";
+import { Bookmark, GraduationCap, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,8 @@ import { closesText, daysLeft, isOpen } from "@/lib/worklink/format";
 import { t } from "@/lib/worklink/i18n";
 import { useWorklink } from "@/lib/worklink/store";
 import type { Course } from "@/lib/worklink/types";
-import { AreaChips, Card, Chip, JobCard, Page, WhatsAppIcon } from "./bits";
+import { AreaChips, Card, Chip, copyText, JobCard, Page, WhatsAppIcon } from "./bits";
+import { useSheet } from "./sheet-context";
 
 type Filter = "all" | "learnership" | "internship" | "skills" | "short";
 const FILTERS: [Filter, "learnAll" | "learnLearnerships" | "learnIntern" | "learnSkills" | "learnShort"][] = [
@@ -72,7 +73,7 @@ export function LearnView() {
         </div>
         {mine.length ? (
           <Card className="border border-teal">
-            <h2 className="font-display text-lg font-semibold">{t(lang, "myList")} ({mine.length})</h2>
+            <h2 className="font-display text-lg font-semibold">{t(lang, "savedCourse")} ({mine.length})</h2>
             <ul className="grid gap-1 text-sm">
               {mine.map((c) => <li key={c.id}>{c.title} · <span className="text-muted">{closesText(lang, c.closing)}</span></li>)}
             </ul>
@@ -92,15 +93,29 @@ export function LearnView() {
 
 function CourseCard({ course }: { course: Course }) {
   const lang = useWorklink((s) => s.prefs.lang);
-  const interested = useWorklink((s) => s.interested.includes(course.id));
+  const saved = useWorklink((s) => s.interested.includes(course.id));
+  const applied = useWorklink((s) => s.courseApps.some((a) => a.courseId === course.id && a.status !== "withdrawn"));
   const toggleInterest = useWorklink((s) => s.toggleInterest);
+  const sheet = useSheet();
+  const [sharing, setSharing] = useState(false);
   const soon = daysLeft(course.closing) <= 7;
-  const share = `${course.title} (${course.provider}), ${course.town}. ${course.stipend ? `R${course.stipend} stipend a month. ` : ""}Free to apply. Closes ${course.closing}. Found on Lekwa WorkLink.`;
+  const share = `${course.title} (${course.provider}), ${course.town}. ${course.stipend ? `R${course.stipend} stipend a month. ` : ""}Free to apply. ${closesText("en", course.closing)}. Who can apply: ${course.reqs} Apply free on Lekwa WorkLink.`;
   return (
     <Card className={course.kind === "learnership" ? "border-l-4 border-l-teal" : ""}>
-      <div className="min-w-0">
-        <h3 className="font-display text-lg font-semibold">{course.title}</h3>
-        <p className="text-sm text-muted">{course.provider} · {course.town}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">{course.title}</h3>
+          <p className="text-sm text-muted">{course.provider} · {course.town}</p>
+        </div>
+        <button
+          type="button"
+          aria-pressed={saved}
+          aria-label={saved ? t(lang, "savedCourse") : t(lang, "saveCourse")}
+          className={saved ? "grid size-11 shrink-0 place-items-center rounded-xl bg-teal-soft text-teal" : "grid size-11 shrink-0 place-items-center rounded-xl border border-line text-muted"}
+          onClick={() => toast(t(lang, toggleInterest(course.id) ? "interestToast" : "interestOff"))}
+        >
+          <Bookmark className={saved ? "size-5 fill-current" : "size-5"} aria-hidden="true" />
+        </button>
       </div>
       <div className="flex flex-wrap gap-2">
         <Chip tone="teal">{t(lang, "free")}</Chip>
@@ -108,20 +123,31 @@ function CourseCard({ course }: { course: Course }) {
         <Chip>{course.months > 1 ? t(lang, "months", { n: course.months }) : t(lang, "oneMonth")}</Chip>
         {course.accredited ? <Chip>{t(lang, "accredited", { nqf: course.nqf })}</Chip> : null}
         <Chip tone={soon ? "amber" : "neutral"}>{closesText(lang, course.closing)}</Chip>
+        {applied ? <Chip tone="navy">✓ {t(lang, "appliedCourse")}</Chip> : null}
       </div>
       <p className="text-sm">{course.about}</p>
       <p className="text-sm"><b>{t(lang, "needs")}:</b> {course.reqs}</p>
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant={interested ? "ghost" : "primary"}
-          onClick={() => toast(t(lang, toggleInterest(course.id) ? "interestToast" : "interestOff"))}
-        >
-          {interested ? `✓ ${t(lang, "interestedOn")}` : t(lang, "interested")}
+        {applied ? (
+          <Button variant="ghost" onClick={() => sheet.go("apps")}>✓ {t(lang, "appliedCourse")}</Button>
+        ) : (
+          <Button onClick={() => sheet.openCourse(course.id)}>{t(lang, "applyCourse")}</Button>
+        )}
+        <Button variant="plain" aria-expanded={sharing} onClick={() => setSharing(!sharing)}>
+          <Share2 className="size-4" aria-hidden="true" /> {t(lang, "shareCourse")}
         </Button>
-        <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-wa px-4 font-semibold text-on-wa" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer">
-          <WhatsAppIcon /> {t(lang, "share")}
-        </a>
       </div>
+      {sharing ? (
+        <div className="grid gap-2 rounded-xl bg-bg p-3">
+          <p className="text-sm text-muted">{t(lang, "shareCourseHelp")}</p>
+          <div className="flex flex-wrap gap-2">
+            <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-wa px-4 font-semibold text-on-wa" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer">
+              <WhatsAppIcon /> WhatsApp
+            </a>
+            <Button variant="plain" onClick={() => void copyText(share).then((ok) => toast(t(lang, ok ? "copied" : "copyFail")))}>{t(lang, "copyLink")}</Button>
+          </div>
+        </div>
+      ) : null}
     </Card>
   );
 }

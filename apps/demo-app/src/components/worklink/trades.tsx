@@ -18,6 +18,12 @@ export function tradeName(lang: Lang, kind: TradeKind) {
   return t(lang, `trade_${kind}` as Key);
 }
 
+// The work a person or request is about, using their own words for "Other".
+export function workName(lang: Lang, item: { trade?: TradeKind; kind?: TradeKind; custom?: string }) {
+  const kind = (item.trade ?? item.kind)!;
+  return kind === "other" && item.custom ? item.custom : tradeName(lang, kind);
+}
+
 // The tradesperson using this phone, shaped like a list entry.
 export function myTradeRow(mine: MyTrade): Trade {
   return {
@@ -30,6 +36,7 @@ export function myTradeRow(mine: MyTrade): Trade {
     years: mine.years,
     plan: "listed",
     badges: mine.badges,
+    custom: mine.custom,
     photos: mine.photos,
     voiceText: "",
     reviews: [],
@@ -51,7 +58,7 @@ export function HireBoard() {
     let rows = (mine ? [mine, ...data.trades] : [...data.trades]).filter(canShow);
     const query = q.trim().toLowerCase();
     if (query) {
-      rows = rows.filter((row) => `${row.name} ${row.trade} ${tradeName(lang, row.trade)} ${row.about}`.toLowerCase().includes(query));
+      rows = rows.filter((row) => `${row.name} ${row.trade} ${workName(lang, row)} ${row.about}`.toLowerCase().includes(query));
     }
     if (town) rows = rows.filter((row) => row.town === town);
     if (kind) rows = rows.filter((row) => row.trade === kind);
@@ -102,13 +109,13 @@ function TradeCard({ row }: { row: Trade }) {
   const sheet = useSheet();
   const myVoice = useWorklink((s) => s.myTrade.voice);
   const voice = row.id === "me" ? myVoice : "";
-  const text = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${tradeName(lang, row.trade).toLowerCase()} in ${row.town}.`;
+  const text = `Hi ${row.name}, I found you on Lekwa WorkLink. I need a ${workName(lang, row).toLowerCase()} in ${row.town}.`;
   return (
     <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-display text-lg font-semibold">{row.name}</h3>
-          <p className="text-sm text-muted">{tradeName(lang, row.trade)} · {row.town} · {t(lang, "yearsN", { n: row.years })}</p>
+          <p className="text-sm text-muted">{workName(lang, row)} · {row.town} · {t(lang, "yearsN", { n: row.years })}</p>
         </div>
       </div>
       <BadgeChips badges={row.badges} />
@@ -161,7 +168,7 @@ function MyNeedCard({ need }: { need: Need }) {
     <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-display text-lg font-semibold">{tradeName(lang, need.kind)} · {need.town}</h3>
+          <h3 className="font-display text-lg font-semibold">{workName(lang, need)} · {need.town}</h3>
           <p className="text-sm text-muted">{t(lang, `when_${need.when}` as Key)} · {t(lang, "postedAgo", { t: when(need.at) })}</p>
         </div>
         <Chip tone={need.status === "open" ? "teal" : "neutral"}>
@@ -262,6 +269,7 @@ export function ListingView() {
           updateMyTrade({
             name: String(fd.get("name") ?? "").trim(),
             trade: String(fd.get("trade") ?? mine.trade) as TradeKind,
+            custom: String(fd.get("custom") ?? "").trim(),
             town: String(fd.get("town") ?? mine.town),
             phone: String(fd.get("phone") ?? "").trim(),
             about: String(fd.get("about") ?? "").trim(),
@@ -287,6 +295,7 @@ export function ListingView() {
           <Field label={t(lang, "phone")}><input className={fieldClass} name="phone" required inputMode="tel" defaultValue={mine.phone} /></Field>
           <Field label={t(lang, "yearsLabel")}><input className={fieldClass} name="years" type="number" min={0} max={60} inputMode="numeric" defaultValue={mine.years} /></Field>
         </div>
+        <Field label={`${t(lang, "otherWhat")} (${t(lang, "trade_other")})`}><input className={fieldClass} name="custom" maxLength={40} placeholder={t(lang, "otherWhatPh")} defaultValue={mine.custom} /></Field>
         <Field label={t(lang, "aboutWork")}><textarea className={`${fieldClass} min-h-24`} name="about" required defaultValue={mine.about} /></Field>
         <Button type="submit">{t(lang, "saveListing")}</Button>
       </form>
@@ -347,7 +356,7 @@ function RequestCard({ need, canQuote }: { need: Need; canQuote: boolean }) {
     <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-display text-lg font-semibold">{tradeName(lang, need.kind)} · {need.town}</h3>
+          <h3 className="font-display text-lg font-semibold">{workName(lang, need)} · {need.town}</h3>
           <p className="text-sm text-muted">{need.name} · {t(lang, `when_${need.when}` as Key)} · {t(lang, "postedAgo", { t: when(need.at) })}</p>
         </div>
         <Chip>{t(lang, "quotesIn", { n: need.quotes.length })}</Chip>
@@ -385,7 +394,7 @@ function RequestCard({ need, canQuote }: { need: Need; canQuote: boolean }) {
               <WhatsAppIcon /> {t(lang, "waAsk")}
             </a>
           ) : null}
-          <Button variant="link" className="text-danger" onClick={() => sheet.openFlag("need", need.id, `${tradeName(lang, need.kind)} request by ${need.name}, ${need.town}`)}>{t(lang, "reportWorker")}</Button>
+          <Button variant="link" className="text-danger" onClick={() => sheet.openFlag("need", need.id, `${workName(lang, need)} request by ${need.name}, ${need.town}`)}>{t(lang, "reportWorker")}</Button>
         </div>
       )}
     </Card>
@@ -398,6 +407,9 @@ function MyBadges() {
   const lang = useWorklink((s) => s.prefs.lang);
   const sendBadgeDoc = useWorklink((s) => s.sendBadgeDoc);
   const sendRefs = useWorklink((s) => s.sendRefs);
+  const resendBasic = useWorklink((s) => s.resendBasic);
+  const [newSelfie, setNewSelfie] = useState("");
+  const [newIdPhoto, setNewIdPhoto] = useState("");
   const [refs, setRefs] = useState([{ name: "", phone: "" }, { name: "", phone: "" }]);
   const [policeOk, setPoliceOk] = useState(false);
   const home = needsPolice(mine.trade);
@@ -424,6 +436,21 @@ function MyBadges() {
                 </Chip>
               </div>
               <p className="text-sm text-muted">{t(lang, `badgeHelp_${k}` as Key)}</p>
+              {mine.badgeNotes[k]?.result === "rejected" && state === "none" ? (
+                <p className="rounded-lg bg-danger-soft px-2 py-1 text-sm text-danger">{t(lang, "badgeRejected", { r: mine.badgeNotes[k]!.reason })}</p>
+              ) : null}
+              {mine.badgeNotes[k]?.result === "ok" && state === "ok" ? (
+                <p className="text-xs text-muted">{t(lang, "badgeCheckedBy", { by: mine.badgeNotes[k]!.by, at: when(mine.badgeNotes[k]!.at) })}</p>
+              ) : null}
+              {state === "none" && k === "basic" ? (
+                <div className="grid gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <UploadButton label={t(lang, "suIdPhoto")} done={Boolean(newIdPhoto)} accept="image/*" capture="environment" onFile={(f) => void readProof(f, false).then((d) => d && setNewIdPhoto(d))} />
+                    <UploadButton label={t(lang, "suTakeSelfie")} done={Boolean(newSelfie)} accept="image/*" capture="user" onFile={(f) => void readProof(f, false).then((d) => d && setNewSelfie(d))} />
+                  </div>
+                  <div><Button size="sm" className="min-h-11" disabled={!newSelfie && !newIdPhoto} onClick={() => { resendBasic(newSelfie, newIdPhoto); toast(t(lang, "sentForCheck")); }}>{t(lang, "sendAgain")}</Button></div>
+                </div>
+              ) : null}
               {k === "police" && home && state !== "ok" ? <p className="text-sm font-semibold text-amber">{t(lang, "suPoliceNeeded")}</p> : null}
               {state === "none" && k === "id" ? (
                 <form

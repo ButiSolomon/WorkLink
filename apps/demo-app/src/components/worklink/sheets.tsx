@@ -18,7 +18,7 @@ import { useWorklink, type QuickInput } from "@/lib/worklink/store";
 import type { AppStatus, ReportReason } from "@/lib/worklink/types";
 import { Chip, copyText, CvPaper, DocGrid, fieldClass, Field, openWhatsApp, ShieldNote, WhatsAppIcon } from "./bits";
 import { useSheet, type SheetState } from "./sheet-context";
-import { FlagSheet, NeedSheet, TradeSheet, WaSheet } from "./sheets-more";
+import { CourseSheet, FlagSheet, NeedSheet, TradeSheet, WaSheet } from "./sheets-more";
 
 export function SheetHost({ sheet }: { sheet: SheetState }) {
   const close = useSheet().close;
@@ -66,6 +66,7 @@ function SheetBody({ sheet }: { sheet: SheetState }) {
   if (sheet.kind === "need") return <NeedSheet trade={sheet.trade} />;
   if (sheet.kind === "flag") return <FlagSheet target={sheet.target} refId={sheet.refId} label={sheet.label} />;
   if (sheet.kind === "wa") return <WaSheet jobId={sheet.jobId} />;
+  if (sheet.kind === "course") return <CourseSheet id={sheet.id} />;
   return <RejectSheet id={sheet.id} />;
 }
 

@@ -12,9 +12,13 @@ export function EmployerDash() {
   const data = useWorklink();
   const setMyEmployer = useWorklink((s) => s.setMyEmployer);
   const closeJob = useWorklink((s) => s.closeJob);
+  const fillJob = useWorklink((s) => s.fillJob);
+  const deleteJob = useWorklink((s) => s.deleteJob);
+  const extendJob = useWorklink((s) => s.extendJob);
+  const [armed, setArmed] = useState("");
   const sheet = useSheet();
   const employer = employerBy(data.employers, data.myEmployer);
-  const mine = data.jobs.filter((j) => j.employerId === employer.id);
+  const mine = data.jobs.filter((j) => j.employerId === employer.id && j.status !== "deleted");
   const apps = data.apps.filter((a) => mine.some((j) => j.id === a.jobId) && a.status !== "withdrawn");
 
   return (
@@ -58,8 +62,10 @@ export function EmployerDash() {
               ? (isOpen(job) ? ["Live", "teal"] as const : ["Closed", "neutral"] as const)
               : job.status === "pending_review" ? ["Waiting for approval", "amber"] as const
               : job.status === "rejected" ? ["Not approved", "danger"] as const
-              : job.status === "removed" ? ["Removed after reports", "danger"] as const
+              : job.status === "removed" ? ["Removed by Lekwa WorkLink", "danger"] as const
+              : job.status === "filled" ? ["Filled", "teal"] as const
               : ["Closed", "neutral"] as const;
+            const expired = job.status === "published" && !isOpen(job);
             return (
               <Card key={job.id}>
                 <div className="flex items-start justify-between gap-3">
@@ -69,6 +75,7 @@ export function EmployerDash() {
                   </div>
                   <Chip tone={label[1]}>{label[0]}</Chip>
                 </div>
+                {expired ? <p className="text-sm text-muted">The closing date has passed, so job seekers no longer see it.</p> : null}
                 {job.rejectReason ? <p className="text-sm text-danger">Reason: {job.rejectReason}</p> : null}
                 {scamHits(`${job.title} ${job.desc} ${job.reqs}`).length ? (
                   <p className="text-sm text-amber">Scam-like wording: {scamHits(`${job.title} ${job.desc} ${job.reqs}`).join(", ")}</p>
@@ -78,8 +85,30 @@ export function EmployerDash() {
                     {count} applicant{count === 1 ? "" : "s"}
                   </Button>
                   {job.status === "published" && isOpen(job) ? (
-                    <Button variant="plain" size="sm" onClick={() => { closeJob(job.id); toast("Job closed. No new applications."); }}>Close job</Button>
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => { fillJob(job.id); toast("Marked as filled. It no longer shows to job seekers."); }}>Mark as filled</Button>
+                      <Button variant="plain" size="sm" onClick={() => { closeJob(job.id); toast("Job closed. No new applications."); }}>Close early</Button>
+                    </>
                   ) : null}
+                  {expired || job.status === "closed" ? (
+                    <Button variant="plain" size="sm" onClick={() => { extendJob(job.id, 14); toast("Open again for 14 more days."); }}>Reopen for 14 days</Button>
+                  ) : null}
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      if (armed !== job.id) {
+                        setArmed(job.id);
+                        window.setTimeout(() => setArmed(""), 4000);
+                        return;
+                      }
+                      deleteJob(job.id);
+                      setArmed("");
+                      toast("Job deleted.");
+                    }}
+                  >
+                    {armed === job.id ? "Tap again to delete" : "Delete"}
+                  </Button>
                 </div>
               </Card>
             );
