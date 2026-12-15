@@ -310,7 +310,7 @@ const REJECT_REASONS: Record<BadgeKey, string[]> = {
 
 type Row = {
   id: string; name: string; trade: TradeKind; custom?: string; town: string; phone: string; badges: Badges; notes: Partial<Record<BadgeKey, BadgeNote>>;
-  refs?: { name: string; phone: string }[]; selfie?: string; idPhoto?: string; info?: IdInfo | null; police?: string; papers?: string; phoneOk?: boolean;
+  refs?: { name: string; phone: string }[]; selfie?: string; idPhoto?: string; info?: IdInfo | null; police?: string; papers?: string; phoneOk?: boolean; phoneVia?: string;
 };
 
 function Proof({ src, label }: { src?: string; label: string }) {
@@ -360,7 +360,10 @@ function BadgeReview({ row, k }: { row: Row; k: BadgeKey }) {
             <Proof src={row.selfie} label="Selfie with ID" />
           </div>
           <ul className="grid gap-1 rounded-xl bg-bg p-3 text-sm">
-            <li>{row.phoneOk === false ? "✗ Phone not confirmed" : "✓ Phone confirmed by SMS code"}</li>
+            <li>{row.phoneOk === false ? "✗ Phone not confirmed"
+              : row.phoneVia === "whatsapp" ? "✓ Phone confirmed: they sent the code from this number on WhatsApp"
+              : row.phoneVia === "email" ? "✓ Email confirmed by code. Phone not proven yet: check it on the video call"
+              : "✓ Phone confirmed"}</li>
             {row.info ? (
               <>
                 <li>✓ ID number ending {row.info.last4} is a valid SA ID number</li>
@@ -446,7 +449,7 @@ export function BadgesView() {
   const rows: Row[] = [
     ...(mt.signedUp ? [{
       id: "me", name: mt.name, trade: mt.trade, custom: mt.custom, town: mt.town, phone: mt.phone, badges: mt.badges, notes: mt.badgeNotes,
-      refs: mt.refs, selfie: mt.selfie, idPhoto: mt.idPhoto, info: mt.idInfo, police: mt.policeDoc, papers: mt.papersDoc, phoneOk: mt.phoneOk,
+      refs: mt.refs, selfie: mt.selfie, idPhoto: mt.idPhoto, info: mt.idInfo, police: mt.policeDoc, papers: mt.papersDoc, phoneOk: mt.phoneOk, phoneVia: mt.phoneVia,
     }] : []),
     ...data.trades.filter((tr) => !tr.banned).map((tr) => ({
       id: tr.id, name: tr.name, trade: tr.trade, custom: tr.custom, town: tr.town, phone: tr.phone, badges: tr.badges, notes: tr.badgeNotes ?? {},

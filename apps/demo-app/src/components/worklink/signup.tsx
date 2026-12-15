@@ -1,4 +1,4 @@
-import { Check, Phone } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { t } from "@/lib/worklink/i18n";
 import { idInfo, needsPolice, papersFor } from "@/lib/worklink/local";
 import { useWorklink } from "@/lib/worklink/store";
 import type { TradeKind } from "@/lib/worklink/types";
-import { Card, fieldClass, Field, Page } from "./bits";
+import { Card, fieldClass, Field, Page, WhatsAppIcon } from "./bits";
 import { PhotoUploader, VoiceRecorder } from "./media";
 import { tradeName } from "./trades";
 
@@ -52,6 +52,9 @@ export function SignupView() {
   const [phone, setPhone] = useState(mine.phone);
   const [sent, setSent] = useState("");
   const [code, setCode] = useState("");
+  const [method, setMethod] = useState<"whatsapp" | "email" | "sms">("whatsapp");
+  const [email, setEmail] = useState(mine.email);
+  const [waOpened, setWaOpened] = useState(false);
   const [idNumber, setIdNumber] = useState("");
   const [selfie, setSelfie] = useState(mine.selfie);
   const [idPhoto, setIdPhoto] = useState(mine.idPhoto);
@@ -118,26 +121,76 @@ export function SignupView() {
               <input className={fieldClass} inputMode="tel" value={phone} disabled={mine.phoneOk} onChange={(e) => setPhone(e.target.value)} />
             </Field>
             {mine.phoneOk ? (
-              <p className="flex items-center gap-2 font-semibold text-teal"><Check className="size-5" aria-hidden="true" /> {t(lang, "suPhoneOk")}</p>
-            ) : sent ? (
-              <>
-                <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{t(lang, "suDemoCode", { c: sent })}</p>
-                <div className="flex flex-wrap items-end gap-2">
-                  <Field label={t(lang, "suCode")}>
-                    <input className={`${fieldClass} w-32 tracking-[0.3em]`} inputMode="numeric" maxLength={4} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-                  </Field>
-                  <Button onClick={() => {
-                    if (code === sent) { confirmPhone(); toast(t(lang, "suPhoneOk")); }
-                    else toast(t(lang, "suCodeWrong"));
-                  }}>{t(lang, "suNext")}</Button>
-                </div>
-              </>
+              <p className="flex items-center gap-2 font-semibold text-teal">
+                <Check className="size-5" aria-hidden="true" /> {t(lang, mine.phoneVia === "email" ? "suEmailOk" : "suPhoneOk")}
+              </p>
             ) : (
-              <div>
-                <Button disabled={phone.replace(/\D/g, "").length < 10} onClick={() => setSent(String(1000 + Math.floor(Math.random() * 9000)))}>
-                  <Phone className="size-4" aria-hidden="true" /> {t(lang, "suSendCode")}
-                </Button>
-              </div>
+              <>
+                <div className="grid gap-2" role="radiogroup" aria-label={t(lang, "suHow")}>
+                  <p className="text-sm font-semibold">{t(lang, "suHow")}</p>
+                  {(["whatsapp", "email", "sms"] as const).map((m) => (
+                    <label key={m} className={m === "sms" ? "flex min-h-11 items-start gap-3 rounded-xl border border-line p-3 text-sm opacity-60" : "pick flex min-h-11 items-start gap-3 rounded-xl border border-line p-3 text-sm"}>
+                      <input type="radio" name="how" className="mt-0.5 size-5 accent-teal" disabled={m === "sms"} checked={method === m} onChange={() => { setMethod(m); setSent(""); setCode(""); }} />
+                      <span>
+                        <b>{t(lang, m === "whatsapp" ? "suWa" : m === "email" ? "suEmail" : "suSms")}</b>
+                        <span className="block text-muted">{t(lang, m === "whatsapp" ? "suWaHelp" : m === "email" ? "suEmailHelp" : "suSmsHelp")}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {method === "whatsapp" ? (
+                  <div className="grid gap-2 rounded-xl bg-bg p-3">
+                    {!sent ? (
+                      <div>
+                        <Button disabled={phone.replace(/\D/g, "").length < 10} onClick={() => setSent(String(1000 + Math.floor(Math.random() * 9000)))}>{t(lang, "suGetCode")}</Button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm">{t(lang, "suWaSend", { c: sent })}</p>
+                        <a
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-wa px-4 font-semibold text-on-wa"
+                          href={`https://wa.me/?text=${encodeURIComponent(`VERIFY ${sent}`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setWaOpened(true)}
+                        >
+                          <WhatsAppIcon /> {t(lang, "suWaOpen")}
+                        </a>
+                        <p className="text-xs text-muted">{t(lang, "suWaDemo")}</p>
+                        <Button variant={waOpened ? "primary" : "plain"} onClick={() => { confirmPhone("whatsapp", phone, ""); toast(t(lang, "suPhoneOk")); }}>
+                          {t(lang, "suWaSent")}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+                {method === "email" ? (
+                  <div className="grid gap-2 rounded-xl bg-bg p-3">
+                    <Field label={t(lang, "email")}>
+                      <input className={fieldClass} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                    </Field>
+                    {!sent ? (
+                      <div>
+                        <Button disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)} onClick={() => setSent(String(1000 + Math.floor(Math.random() * 9000)))}>{t(lang, "suSendEmail")}</Button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{t(lang, "suDemoEmailCode", { c: sent })}</p>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <Field label={t(lang, "suCode")}>
+                            <input className={`${fieldClass} w-32 tracking-[0.3em]`} inputMode="numeric" maxLength={4} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+                          </Field>
+                          <Button onClick={() => {
+                            if (code === sent) { confirmPhone("email", phone, email); toast(t(lang, "suEmailOk")); }
+                            else toast(t(lang, "suCodeWrong"));
+                          }}>{t(lang, "suConfirm")}</Button>
+                        </div>
+                        <p className="text-xs text-muted">{t(lang, "suEmailNote")}</p>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         ) : null}

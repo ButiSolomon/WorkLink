@@ -151,7 +151,7 @@ type Actions = {
   flag: (kind: FlagKind, refId: string, label: string, reason: FlagReason, details: string) => void;
   dismissFlag: (id: string) => void;
   actOnFlag: (id: string) => void;
-  confirmPhone: () => void;
+  confirmPhone: (via: "whatsapp" | "email", phone: string, email: string) => void;
   signupTrade: (input: SignupInput) => void;
   sendBadgeDoc: (key: "police" | "papers", data: string, consent: boolean) => "ok" | "big";
   sendRefs: (refs: { name: string; phone: string }[]) => void;
@@ -612,7 +612,8 @@ export const useWorklink = create<Store>()(
           needs: f.kind === "need" ? s.needs.map((n) => (n.id === f.refId ? { ...n, status: "removed" } : n)) : s.needs,
         });
       },
-      confirmPhone: () => set((s) => ({ myTrade: { ...s.myTrade, phoneOk: true } })),
+      confirmPhone: (via, phone, email) =>
+        set((s) => ({ myTrade: { ...s.myTrade, phoneOk: true, phoneVia: via, phone: phone.trim() || s.myTrade.phone, email: email.trim() } })),
       signupTrade: (input) => {
         const s = get();
         const id = input.idNumber.replace(/\s/g, "");

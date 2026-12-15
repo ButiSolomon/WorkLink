@@ -108,6 +108,9 @@ export type MyTrade = {
   waRequests: boolean;
   signedUp: boolean;
   phoneOk: boolean;
+  // How the phone number was confirmed. Both ways are free; SMS codes cost money, so they come later.
+  phoneVia: "" | "whatsapp" | "email";
+  email: string;
   // Only the last 4 digits are kept on the phone in this demo.
   idLast4: string;
   idInfo: IdInfo | null;

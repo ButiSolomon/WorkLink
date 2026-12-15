@@ -243,6 +243,8 @@ export function seed(): Data {
       waRequests: true,
       signedUp: false,
       phoneOk: false,
+      phoneVia: "",
+      email: "",
       idLast4: "",
       idInfo: null,
       idPhoto: "",
